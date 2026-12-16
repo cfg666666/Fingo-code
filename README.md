@@ -2,7 +2,7 @@
 
 Pi 内核的桌面编程工具，暖黑 + 黄铜琥珀、Codex 式布局（窄图标栏 + 侧边栏 + 居中空状态 + 悬浮输入卡），中文界面，省 token。
 
-![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat-square&logo=javascript&logoColor=black) ![Electron](https://img.shields.io/badge/Electron-39-47848F?style=flat-square&logo=electron&logoColor=white) ![Pi](https://img.shields.io/badge/Pi-kernel-cda45e?style=flat-square) ![Windows](https://img.shields.io/badge/Windows-x64-0078D6?style=flat-square&logo=windows&logoColor=white) [![release](https://img.shields.io/badge/release-v0.2.5-cda45e?style=flat-square)](https://github.com/cfg666666/Fingo-code/releases/tag/v0.2.5) ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square) [![CI](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml/badge.svg)](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat-square&logo=javascript&logoColor=black) ![Electron](https://img.shields.io/badge/Electron-39-47848F?style=flat-square&logo=electron&logoColor=white) ![Pi](https://img.shields.io/badge/Pi-kernel-cda45e?style=flat-square) ![Windows](https://img.shields.io/badge/Windows-x64-0078D6?style=flat-square&logo=windows&logoColor=white) [![release](https://img.shields.io/badge/release-v0.2.6-cda45e?style=flat-square)](https://github.com/cfg666666/Fingo-code/releases/tag/v0.2.6) ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square) [![CI](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml/badge.svg)](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml)
 
 ![主界面](docs/screenshots/main.svg)
 
@@ -12,6 +12,7 @@ Pi 内核的桌面编程工具，暖黑 + 黄铜琥珀、Codex 式布局（窄�
 
 ## 功能
 
+- 自定义顶栏（无系统标题栏）：应用菜单、侧边栏/文件栏开关、最小化/最大化/关闭与软件融为一体，顶栏可拖动、双击最大化
 - 会话列表/历史：新对话、切换、删除，本地持久化（Pi session 文件），重启自动恢复上次会话
 - 项目文件夹 + 文件树侧边栏（点文件把路径放进输入框）
 - 模型选择器（Cloudflare 免费模型预设，可热切换）+ 思考强度 + 设置持久化

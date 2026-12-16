@@ -308,6 +308,10 @@ async function installLocal() {
 app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1280, height: 840, minWidth: 900, minHeight: 600, backgroundColor: '#0b0a09', title: 'Fingo Code',
+    // Frameless: the renderer draws an integrated glass titlebar (app menu,
+    // panel toggles, min/max/close) instead of the OS title bar, DSH-style.
+    // thickFrame stays on (default) so Windows resize edges / snap still work.
+    frame: false,
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
@@ -339,6 +343,9 @@ app.whenReady().then(() => {
       app.quit();
     }, 3500));
   }
+  const sendWinState = () => { if (win && !win.isDestroyed()) win.webContents.send('win-state', { maximized: win.isMaximized() }); };
+  win.on('maximize', sendWinState);
+  win.on('unmaximize', sendWinState);
   win.on('closed', () => { stopPi(); win = null; });
 });
 app.on('window-all-closed', () => app.quit());
@@ -374,3 +381,13 @@ ipcMain.handle('plugins:install-source', async (_e, source) => {
   if (r.ok) await startPi();
   return r;
 });
+
+/* ---------- custom titlebar window controls ---------- */
+ipcMain.handle('win:minimize', () => { if (win && !win.isDestroyed()) win.minimize(); return true; });
+ipcMain.handle('win:toggle-maximize', () => {
+  if (!win || win.isDestroyed()) return false;
+  if (win.isMaximized()) win.unmaximize(); else win.maximize();
+  return win.isMaximized();
+});
+ipcMain.handle('win:close', () => { if (win && !win.isDestroyed()) win.close(); return true; });
+ipcMain.handle('win:is-maximized', () => !!(win && !win.isDestroyed() && win.isMaximized()));

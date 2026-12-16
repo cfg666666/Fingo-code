@@ -17,4 +17,9 @@ contextBridge.exposeInMainWorld('fingo', {
   installLocal: () => ipcRenderer.invoke('plugins:install-local'),
   installSource: s => ipcRenderer.invoke('plugins:install-source', s),
   onEvent: fn => ipcRenderer.on('pi-event', (_e, d) => fn(d)),
+  winMinimize: () => ipcRenderer.invoke('win:minimize'),
+  winToggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
+  winClose: () => ipcRenderer.invoke('win:close'),
+  winIsMaximized: () => ipcRenderer.invoke('win:is-maximized'),
+  onWindowState: fn => ipcRenderer.on('win-state', (_e, d) => fn(d)),
 });

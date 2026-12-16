@@ -2,12 +2,29 @@
 <style>
 :root{--bg:#161311;--rail:#100e0c;--side:#12100e;--panel:#1c1916;--panel2:#26211c;--composer:#1f1b17;--text:#f4f0e8;--muted:#a89f92;--faint:#71685c;--accent:#cda45e;--on-accent:#221806;--danger:#d97762;--green:#93a98b;--line:rgba(244,240,232,.08)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:radial-gradient(900px 600px at 18% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 60%),radial-gradient(800px 600px at 105% 110%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 60%),var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
+body{display:flex;flex-direction:column;background:radial-gradient(900px 600px at 18% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 60%),radial-gradient(800px 600px at 105% 110%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 60%),var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
 ::selection{background:rgba(205,164,94,.28)}
 button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text)}
 svg{display:block}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#332c25;border-radius:99px}::-webkit-scrollbar-track{background:transparent}
-#app{display:flex;height:100vh}
+#app{display:flex;flex:1;min-height:0}
+/* ---- integrated titlebar (frameless, DSH-style) ---- */
+#titlebar{height:42px;flex:none;display:flex;align-items:stretch;gap:2px;padding-left:8px;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-bottom:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);-webkit-app-region:drag;user-select:none;position:relative;z-index:40}
+#titlebar button{-webkit-app-region:no-drag}
+#titlebar .grow{flex:1}
+.tb-btn{width:34px;align-self:center;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.tb-btn:hover{color:var(--text);background:var(--panel)}
+#titlebar #appMenu{font-size:14.5px;padding:4px 10px;align-self:center}
+#titlebar #status{align-self:center;padding-right:6px}
+#toggleFiles{align-self:center}
+#toggleFiles.active{color:var(--accent);background:color-mix(in srgb,var(--panel) 72%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
+.tb-sep{width:1px;align-self:center;height:20px;background:var(--line);margin:0 4px 0 8px}
+.win-ctl{width:46px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:0}
+.win-ctl:hover{color:var(--text);background:var(--panel2)}
+#winClose:hover{background:#e81123;color:#fff}
+#winMax .ico-restore{display:none}
+body.maximized #winMax .ico-max{display:none}
+body.maximized #winMax .ico-restore{display:block}
 /* ---- left icon rail ---- */
 #rail{width:52px;flex:none;background:color-mix(in srgb,var(--rail) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(255,255,255,.03);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
 .rail-btn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
@@ -15,7 +32,7 @@ svg{display:block}
 .rail-btn.active{color:var(--text);background:var(--panel2)}
 #rail .grow{flex:1}
 /* ---- sidebar ---- */
-aside#side{width:264px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(255,255,255,.03);display:flex;flex-direction:column;min-height:0;padding:16px 12px 12px}
+aside#side{width:264px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(255,255,255,.03);display:flex;flex-direction:column;min-height:0;padding:14px 12px 12px}
 aside#side.hidden{display:none}
 .side-head{display:flex;align-items:center;gap:6px;padding:2px 8px 14px;position:relative}
 #appMenu{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:600;letter-spacing:-.2px;padding:4px 6px;border-radius:8px;color:var(--text)}
@@ -24,7 +41,7 @@ aside#side.hidden{display:none}
 .side-head .grow{flex:1}
 .icon-btn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .icon-btn:hover{color:var(--text);background:var(--panel)}
-#appDrop{position:absolute;top:44px;left:8px;width:200px;background:color-mix(in srgb,var(--panel2) 82%,transparent);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--line);border-radius:16px;padding:6px;display:none;z-index:20;box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
+#appDrop{position:absolute;top:40px;left:44px;width:200px;background:color-mix(in srgb,var(--panel2) 82%,transparent);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--line);border-radius:16px;padding:6px;display:none;z-index:20;box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
 #appDrop.show{display:block}
 #appDrop button{display:flex;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--text)}
 #appDrop button:hover{background:var(--panel);color:var(--text)}
@@ -54,10 +71,6 @@ aside#side.hidden{display:none}
 .side-foot button:hover{background:var(--panel);color:var(--text)}
 /* ---- main ---- */
 main{flex:1;display:flex;flex-direction:column;min-width:0;background:transparent}
-#mainHead{height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px}
-#mainHead .grow{flex:1}
-#toggleFiles{margin-left:6px}
-#toggleFiles.active{color:var(--accent);background:color-mix(in srgb,var(--panel) 72%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
 #status{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--faint)}
 #status .dot{width:7px;height:7px;border-radius:99px;background:var(--green);display:inline-block;margin-right:6px}
 #status .dot.busy{background:var(--accent);animation:breathe 1.6s ease-in-out infinite}
@@ -149,7 +162,7 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 .picker-item .tick{width:16px;flex:none;color:var(--accent);font-size:12px;text-align:center}
 .picker-item .name{overflow:hidden;text-overflow:ellipsis}
 #thinkPick .picker-menu{min-width:150px}
-#send{width:36px;height:36px;flex:none;border-radius:99px;background:var(--text);color:#171412;display:flex;align-items:center;justify-content:center}
+#send{width:36px;height:36px;flex:none;border-radius:99px;background:var(--text);color:var(--bg);display:flex;align-items:center;justify-content:center}
 #send:hover{background:var(--accent);color:var(--on-accent)}
 #send.stop{background:var(--danger);color:#2a0f08}
 #setupHint{display:none;text-align:center;margin-top:12px;font-size:13px;color:var(--faint)}
@@ -203,6 +216,42 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
 #viewBody{max-height:64vh;overflow:auto;line-height:1.65;font-size:15px}
 #viewBody pre{font-family:Consolas,monospace;font-size:13px;white-space:pre-wrap;word-break:break-all}
 </style></head><body>
+<header id="titlebar">
+    <button class="tb-btn" id="toggleSide" title="侧边栏 Ctrl+B" aria-label="侧边栏">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>
+    </button>
+    <button id="appMenu" title="Fingo Code 菜单">Fingo Code
+      <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button class="tb-btn" id="searchToggle" title="搜索聊天" aria-label="搜索聊天">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+    </button>
+    <div id="appDrop">
+      <button id="dropNew">新聊天</button>
+      <button id="dropPlugins">插件与技能</button>
+      <button id="dropSettings">设置</button>
+    </div>
+    <div class="grow" id="tbDrag"></div>
+    <div id="status">
+      <span><span class="dot" id="stateDot"></span><span id="stateText">就绪</span></span>
+      <span id="stModel"></span><span id="stCwd"></span>
+      <span id="stTokens">0 tokens</span><span id="stCtx"></span>
+    </div>
+    <button class="tb-btn" id="toggleFiles" title="项目文件（右侧栏）" aria-label="项目文件">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.5 4v16"/></svg>
+    </button>
+    <div class="tb-sep"></div>
+    <button class="win-ctl" id="winMin" title="最小化" aria-label="最小化">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12h16"/></svg>
+    </button>
+    <button class="win-ctl" id="winMax" title="最大化" aria-label="最大化">
+      <svg class="ico-max" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
+      <svg class="ico-restore" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="8" width="12" height="12" rx="1.5"/><path d="M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2"/></svg>
+    </button>
+    <button class="win-ctl" id="winClose" title="关闭" aria-label="关闭">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+  </header>
 <div id="app">
   <nav id="rail">
     <button class="rail-btn active" id="railHome" title="新聊天">
@@ -218,20 +267,6 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
   </nav>
 
   <aside id="side">
-    <div class="side-head">
-      <button id="appMenu" title="Fingo Code 菜单">Fingo Code
-        <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
-      <div class="grow"></div>
-      <button class="icon-btn" id="searchToggle" title="搜索聊天">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-      </button>
-      <div id="appDrop">
-        <button id="dropNew">新聊天</button>
-        <button id="dropPlugins">插件与技能</button>
-        <button id="dropSettings">设置</button>
-      </div>
-    </div>
     <input id="sessSearch" placeholder="搜索聊天…">
     <button id="newChat" title="新聊天 Ctrl+N">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -257,20 +292,6 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
   </aside>
 
   <main>
-    <div id="mainHead">
-      <button class="icon-btn" id="toggleSide" title="侧边栏 Ctrl+B">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>
-      </button>
-      <div class="grow"></div>
-      <div id="status">
-        <span><span class="dot" id="stateDot"></span><span id="stateText">就绪</span></span>
-        <span id="stModel"></span><span id="stCwd"></span>
-        <span id="stTokens">0 tokens</span><span id="stCtx"></span>
-      </div>
-      <button class="icon-btn" id="toggleFiles" title="项目文件（右侧栏）" aria-label="项目文件">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.5 4v16"/></svg>
-      </button>
-    </div>
     <div id="log"><div class="col" id="col"></div></div>
     <div id="approval">
       <h3 id="apTitle">允许执行？</h3>
@@ -311,7 +332,7 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
   </main>
 
   <aside id="filePanel">
-    <div class="side-sec" style="padding-top:4px">项目文件<button id="refreshTree">刷新</button></div>
+    <div class="side-sec" style="padding-top:2px">项目文件<button id="refreshTree">刷新</button></div>
     <div id="tree"></div>
   </aside>
 </div>

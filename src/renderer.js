@@ -599,3 +599,15 @@ $('plugLocal').onclick = async () => {
   if (cmds && cmds.success && cmds.data) piCommands = cmds.data.commands || [];
   input.focus();
 })();
+
+/* ---------- custom titlebar window controls ---------- */
+(function () {
+  const setMax = m => { document.body.classList.toggle('maximized', !!m); $('winMax').title = m ? '还原' : '最大化'; };
+  $('winMin').onclick = () => window.fingo.winMinimize();
+  $('winMax').onclick = async () => setMax(await window.fingo.winToggleMaximize());
+  $('winClose').onclick = () => window.fingo.winClose();
+  window.fingo.onWindowState(d => setMax(d && d.maximized));
+  window.fingo.winIsMaximized().then(setMax).catch(() => {});
+  // Double-click empty titlebar area toggles maximize, like a native title bar.
+  $('titlebar').addEventListener('dblclick', e => { if (!e.target.closest('button')) $('winMax').click(); });
+})();
