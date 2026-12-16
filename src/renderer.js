@@ -292,7 +292,11 @@ async function loadCurrentMessages() {
 async function switchSession(p) {
   if (busy) return;
   const r = await window.fingo.command({ type: 'switch_session', sessionPath: p });
-  if (r && r.success) { currentSession = p; await loadCurrentMessages(); await refreshStats(); refreshSessions(); }
+  if (r && r.success) {
+    currentSession = (r.data && r.data.recoveredFromCorruptSession) ? '' : p;
+    await loadCurrentMessages(); await refreshStats(); refreshSessions();
+    if (r.data && r.data.note) addSys(r.data.note);
+  }
   else addSys('切换会话失败：' + (r && r.error || ''), 'err');
 }
 async function newChat() {

@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { createCfProxy } = require('./cf-proxy');
+const { isValidSessionFile, quarantineSessionFile, isPathInDir } = require('./sessions');
 
 let win, pi = null, buf = '', seq = 0;
 const pending = new Map();
@@ -97,7 +98,12 @@ async function startPi() {
   writePiConfig(c, proxyPort);
   const cli = path.join(__dirname, '..', 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle', 'cli.js').replace('app.asar', 'app.asar.unpacked');
   const args = [cli, '--mode', 'rpc', '--offline', '--agent-dir', agentDir(), '--session-dir', sessionsDir()];
-  if (c.lastSession && fs.existsSync(c.lastSession)) args.push('--session', c.lastSession);
+  if (c.lastSession && fs.existsSync(c.lastSession)) {
+    // A torn/corrupt last session makes Pi exit on --session; drop it and
+    // start fresh instead (the file is left in place, just not resumed).
+    if (isValidSessionFile(c.lastSession)) args.push('--session', c.lastSession);
+    else { const cfg = loadCfg(); cfg.lastSession = ''; saveCfg(cfg); }
+  }
   if (c.baseUrl && c.model) args.push('--provider', 'fingo-custom', '--model', c.model);
   // Pi needs Node >=22.19 (enableCompileCache). Always use Electron's bundled Node
   // via process.execPath + ELECTRON_RUN_AS_NODE, never the user's system node.
@@ -129,15 +135,34 @@ async function startPi() {
 }
 function stopPi() { if (pi) { try { pi.stdin.end(); pi.kill(); } catch {} pi = null; } }
 const ALLOWED = new Set(['prompt', 'steer', 'follow_up', 'abort', 'clear_queue', 'new_session', 'switch_session', 'get_state', 'get_messages', 'get_session_stats', 'get_available_models', 'set_model', 'set_thinking_level', 'compact', 'get_commands', 'set_session_name']);
-async function command(cmd) {
-  if (!ALLOWED.has(cmd.type)) return { success: false, error: '不允许的命令: ' + cmd.type };
-  if (!pi) await startPi();
+function sendCommand(cmd) {
   const id = 'req-' + (++seq);
   return new Promise(resolve => {
     pending.set(id, resolve);
     try { pi.stdin.write(JSON.stringify({ id, ...cmd }) + '\n'); } catch (e) { pending.delete(id); resolve({ success: false, error: String(e) }); return; }
     setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ success: false, error: 'timeout' }); } }, 60000);
   });
+}
+async function command(cmd) {
+  if (!ALLOWED.has(cmd.type)) return { success: false, error: '不允许的命令: ' + cmd.type };
+  if (!pi) await startPi();
+  if (cmd.type === 'switch_session') {
+    const target = cmd.sessionPath || '';
+    if (!isPathInDir(target, sessionsDir()) || !isValidSessionFile(target)) {
+      // Corrupt/missing session file: Pi would throw "Session file is not
+      // a valid pi session". Quarantine the bad file (renamed, not
+      // deleted) and gracefully start a new session instead.
+      const moved = isPathInDir(target, sessionsDir()) ? quarantineSessionFile(target) : null;
+      const cfg = loadCfg(); if (cfg.lastSession === target) { cfg.lastSession = ''; saveCfg(cfg); }
+      const r = await sendCommand({ type: 'new_session' });
+      if (r && r.success) {
+        r.data = { ...(r.data || {}), recoveredFromCorruptSession: true,
+          note: '那个会话文件已损坏，已为你新开一个对话' + (moved ? '（原文件已改名保留）' : '') };
+      }
+      return r;
+    }
+  }
+  return sendCommand(cmd);
 }
 
 function listSessions() {
@@ -147,6 +172,7 @@ function listSessions() {
     const p = path.join(dir, f);
     try {
       const st = fs.statSync(p); if (!st.size) continue;
+      if (!isValidSessionFile(p)) continue; // corrupt/torn: Pi cannot open it, keep it out of the list
       const lines = fs.readFileSync(p, 'utf8').split('\n').filter(Boolean);
       let title = '', cwd = '', name = '';
       for (const line of lines.slice(0, 200)) {

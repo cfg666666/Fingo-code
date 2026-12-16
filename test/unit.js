@@ -1,0 +1,83 @@
+// Unit tests: corrupt-session validation/quarantine + CF proxy ECONNRESET
+// retry. No Electron, no network beyond loopback mocks.
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir } = require('../src/sessions');
+const { createCfProxy, isTransientError } = require('../src/cf-proxy');
+
+async function main() {
+  // --- session validation (mirrors Pi: first parseable entry = header) ---
+  assert.strictEqual(isValidSessionContent('{"type":"session","id":"abc","cwd":"/x"}\n{"type":"message"}\n'), true);
+  assert.strictEqual(isValidSessionContent(''), false, 'empty');
+  assert.strictEqual(isValidSessionContent('{"type":"sess'), false, 'torn header');
+  assert.strictEqual(isValidSessionContent('{"type":"message","message":{}}\n'), false, 'message first');
+  assert.strictEqual(isValidSessionContent('{"type":"session"}\n'), false, 'header without id');
+  assert.strictEqual(isValidSessionContent('garbage\n{"type":"session","id":"abc"}\n'), true, 'malformed lines skipped like Pi');
+  assert.strictEqual(isValidSessionContent('\n\n{"type":"session","id":"abc"}'), true, 'blank lines skipped');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fingo-sess-'));
+  const good = path.join(dir, 'good.jsonl');
+  const bad = path.join(dir, 'bad.jsonl');
+  fs.writeFileSync(good, '{"type":"session","id":"abc"}\n');
+  fs.writeFileSync(bad, '{"type":"sess');
+  assert.strictEqual(isValidSessionFile(good), true);
+  assert.strictEqual(isValidSessionFile(bad), false);
+  assert.strictEqual(isValidSessionFile(path.join(dir, 'missing.jsonl')), false);
+  assert.strictEqual(isPathInDir(good, dir), true);
+  assert.strictEqual(isPathInDir(path.join(dir, '..', 'evil.jsonl'), dir), false);
+
+  const moved = quarantineSessionFile(bad, Date.parse('2026-12-16T14:52:57Z'));
+  assert.ok(moved && moved.includes('.corrupt-') && !moved.endsWith('.jsonl'), 'quarantined name drops out of *.jsonl');
+  assert.strictEqual(fs.existsSync(bad), false);
+  assert.strictEqual(fs.readFileSync(moved, 'utf8'), '{"type":"sess', 'bytes preserved, not deleted');
+  assert.strictEqual(quarantineSessionFile(bad), null, 'missing file -> null');
+  console.log('sessions OK');
+
+  // --- proxy transient classification ---
+  assert.strictEqual(isTransientError(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })), true);
+  assert.strictEqual(isTransientError(new Error('socket hang up')), true);
+  assert.strictEqual(isTransientError(Object.assign(new Error('bad request'), { code: 'EINVAL' })), false);
+
+  // --- proxy retries resets before headers, then succeeds ---
+  let hits = 0;
+  const upstream = http.createServer((req, res) => {
+    hits++;
+    if (hits <= 2) { req.socket.destroy(); return; } // simulate ECONNRESET
+    let body = ''; req.on('data', d => body += d); req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, hits, echo: JSON.parse(body).model }));
+    });
+  });
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  const proxy = createCfProxy(() => 'http://127.0.0.1:' + upstream.address().port + '/v1', { retryDelaysMs: [0, 0] });
+  const port = await proxy.listen();
+  const post = () => new Promise((resolve, reject) => {
+    const data = JSON.stringify({ model: '@cf/openai/gpt-oss-120b', messages: [{ role: 'user', content: 'hi' }] });
+    const req = http.request({ hostname: '127.0.0.1', port, path: '/v1/chat/completions', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, res => {
+      let b = ''; res.on('data', d => b += d); res.on('end', () => resolve({ status: res.statusCode, body: b }));
+    });
+    req.on('error', reject); req.end(data);
+  });
+  const r1 = await post();
+  assert.strictEqual(r1.status, 200, 'reset x2 then success: ' + r1.body);
+  assert.strictEqual(JSON.parse(r1.body).hits, 3, 'exactly 3 attempts');
+
+  // --- proxy gives up after retries with a friendly 502 ---
+  hits = 0;
+  upstream.removeAllListeners('request');
+  upstream.on('request', req => { hits++; req.socket.destroy(); });
+  const r2 = await post();
+  assert.strictEqual(r2.status, 502);
+  assert.strictEqual(hits, 3, 'no infinite retry');
+  const msg = JSON.parse(r2.body).error.message;
+  assert.ok(/已自动重试 2 次/.test(msg), 'friendly message: ' + msg);
+  console.log('proxy OK');
+
+  proxy.server.close(); upstream.close();
+  console.log('UNIT OK');
+}
+
+main().then(() => process.exit(0), e => { console.error('UNIT FAIL', e); process.exit(1); });
