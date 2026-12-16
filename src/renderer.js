@@ -69,14 +69,26 @@ function diffHtml(oldText, newText) {
 function hideHero() { const h = $('hero'); if (h) h.remove(); }
 function addSys(text, cls) { const d = document.createElement('div'); d.className = 'msg ' + (cls || 'sys'); d.textContent = text; col.appendChild(d); scroll(); return d; }
 function addUser(text) { hideHero(); const d = document.createElement('div'); d.className = 'msg me'; d.textContent = text; col.appendChild(d); scroll(); }
-function addAssistant(text) {
-  hideHero();
-  const d = document.createElement('div'); d.className = 'msg';
-  d.innerHTML = '<div class="who">FINGO</div><div class="md"></div>';
-  d.querySelector('.md').innerHTML = md(text);
+function addMsgActions(d, text) {
+  d.querySelector('.msg-actions')?.remove();
+  const row = document.createElement('div'); row.className = 'msg-actions';
   const btn = document.createElement('button'); btn.className = 'copy'; btn.textContent = '复制';
   btn.onclick = () => { window.fingo.copy(text); btn.textContent = '已复制'; setTimeout(() => btn.textContent = '复制', 1200); };
-  d.appendChild(btn); col.appendChild(d); scroll(); return d;
+  const regen = document.createElement('button'); regen.className = 'regen-btn'; regen.textContent = '重新生成'; regen.title = '重新生成上一条';
+  regen.onclick = () => { if (!busy && lastUserMsg) { input.value = lastUserMsg; send(); } };
+  row.append(btn, regen); d.appendChild(row);
+  markLatestRegen();
+}
+function markLatestRegen() {
+  const all = [...col.querySelectorAll('.msg.assistant .regen-btn')];
+  all.forEach((b, i) => { b.style.display = i === all.length - 1 ? '' : 'none'; });
+}
+function addAssistant(text) {
+  hideHero();
+  const d = document.createElement('div'); d.className = 'msg assistant';
+  d.innerHTML = '<div class="who">FINGO</div><div class="md"></div>';
+  d.querySelector('.md').innerHTML = md(text);
+  col.appendChild(d); addMsgActions(d, text); scroll(); return d;
 }
 function toolLabel(name, args) {
   const a = args || {};
@@ -146,10 +158,17 @@ function shade(hex, f) { // f<1 darker, >1 lighter
   const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1)))));
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
 }
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
 function applyTheme(t) {
   const root = document.documentElement.style;
   if (!t) { root.cssText = ''; return; }
-  const light = parseInt(t.bg.slice(1), 16) > 0x888888;
+  // Pick text by real contrast against the background, not hex magnitude,
+  // so mid-tone custom backgrounds never get near-invisible titles.
+  const light = luminance(t.bg) > 0.18;
   root.setProperty('--bg', t.bg);
   root.setProperty('--accent', t.accent);
   root.setProperty('--rail', shade(t.bg, light ? 0.94 : 0.78));
@@ -158,9 +177,9 @@ function applyTheme(t) {
   root.setProperty('--panel2', shade(t.bg, light ? 0.9 : 1.38));
   root.setProperty('--composer', shade(t.bg, light ? 0.97 : 1.26));
   root.setProperty('--text', light ? '#221d16' : '#f4f0e8');
-  root.setProperty('--muted', light ? '#6b6152' : '#a89f92');
-  root.setProperty('--faint', light ? '#9a8f7c' : '#71685c');
-  root.setProperty('--on-accent', light ? '#fff8ec' : '#221806');
+  root.setProperty('--muted', light ? '#574d3d' : '#b3a99b');
+  root.setProperty('--faint', light ? '#776c58' : '#8a8072');
+  root.setProperty('--on-accent', luminance(t.accent) > 0.35 ? '#221806' : '#fff8ec');
   root.setProperty('--line', light ? 'rgba(34,29,22,.12)' : 'rgba(244,240,232,.08)');
 }
 async function setTheme(t) {
@@ -185,6 +204,35 @@ function openTheme() {
   markPreset();
   $('themeDlg').showModal();
 }
+const THINK_LEVELS = [
+  { value: 'off', label: '思考 关' }, { value: 'low', label: '思考 低' },
+  { value: 'medium', label: '思考 中' }, { value: 'high', label: '思考 高' },
+];
+function renderPicker(el, items, value, title, onPick) {
+  const cur = items.find(i => i.value === value) || items[0];
+  el.innerHTML = '';
+  const btn = document.createElement('button');
+  btn.className = 'picker-btn'; btn.title = title; btn.setAttribute('aria-haspopup', 'listbox');
+  btn.innerHTML = '<span class="picker-label"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+  btn.querySelector('.picker-label').textContent = cur ? cur.label : '';
+  const menu = document.createElement('div'); menu.className = 'picker-menu'; menu.setAttribute('role', 'listbox');
+  for (const item of items) {
+    const b = document.createElement('button');
+    b.className = 'picker-item' + (item.value === value ? ' sel' : '');
+    b.innerHTML = '<span class="tick">' + (item.value === value ? '✓' : '') + '</span><span class="name"></span>';
+    b.querySelector('.name').textContent = item.label;
+    b.onclick = e => { e.stopPropagation(); el.classList.remove('open'); if (item.value !== value) onPick(item.value); };
+    menu.appendChild(b);
+  }
+  btn.onclick = e => {
+    e.stopPropagation();
+    document.querySelectorAll('.picker.open').forEach(x => { if (x !== el) x.classList.remove('open'); });
+    el.classList.toggle('open');
+  };
+  el.append(btn, menu);
+}
+document.addEventListener('click', () => document.querySelectorAll('.picker.open').forEach(x => x.classList.remove('open')));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.picker.open').forEach(x => x.classList.remove('open')); });
 function applyCfgToUi() {
   const projName = cfg.cwd ? cfg.cwd.split(/[\\/]/).pop() : '';
   $('folderName').textContent = projName || '选择项目';
@@ -195,11 +243,13 @@ function applyCfgToUi() {
   $('stCwd').textContent = cfg.cwd || '未选项目';
   $('stModel').textContent = shortModel(cfg.model);
   $('permLabel').textContent = permMode().label; applyTheme(cfg.theme);
-  $('thinkPick').value = cfg.thinkingLevel || 'medium';
   $('side').classList.toggle('hidden', cfg.sidebar === false);
-  const pick = $('modelPick'); pick.innerHTML = '';
-  [...new Set([cfg.model, ...PRESETS])].forEach(m => { const o = document.createElement('option'); o.value = m; o.textContent = shortModel(m); pick.appendChild(o); });
-  pick.value = cfg.model;
+  renderPicker($('modelPick'), [...new Set([cfg.model, ...PRESETS])].filter(Boolean).map(m => ({ value: m, label: shortModel(m) })), cfg.model, '模型', v => setModel(v));
+  renderPicker($('thinkPick'), THINK_LEVELS, cfg.thinkingLevel || 'medium', '思考强度', async v => {
+    cfg.thinkingLevel = v;
+    await window.fingo.saveCfg({ thinkingLevel: v }, false);
+    await window.fingo.command({ type: 'set_thinking_level', level: v });
+  });
 }
 
 /* ---------- sessions & file tree ---------- */
@@ -315,7 +365,7 @@ window.fingo.onEvent(ev => {
   else if (ev.type === 'message_update' && ev.assistantMessageEvent) {
     const a = ev.assistantMessageEvent;
     if (a.type === 'text_delta') {
-      if (!curEl) { hideHero(); curText = ''; curEl = document.createElement('div'); curEl.className = 'msg'; curEl.innerHTML = '<div class="who">FINGO</div><div class="md"></div>'; col.appendChild(curEl); }
+      if (!curEl) { hideHero(); curText = ''; curEl = document.createElement('div'); curEl.className = 'msg assistant'; curEl.innerHTML = '<div class="who">FINGO</div><div class="md"></div>'; col.appendChild(curEl); }
       curText += a.delta;
       curEl.querySelector('.md').innerHTML = md(curText);
       scroll();
@@ -324,9 +374,7 @@ window.fingo.onEvent(ev => {
     const text = (ev.message.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
     if (curEl && text) {
       curEl.querySelector('.md').innerHTML = md(text);
-      const btn = document.createElement('button'); btn.className = 'copy'; btn.textContent = '复制';
-      btn.onclick = () => { window.fingo.copy(text); btn.textContent = '已复制'; setTimeout(() => btn.textContent = '复制', 1200); };
-      curEl.appendChild(btn);
+      addMsgActions(curEl, text);
     }
     curEl = null; curText = '';
     if (ev.message.errorMessage) addSys(ev.message.errorMessage, 'err');
@@ -408,14 +456,7 @@ async function openSettings() {
   $('dlg').showModal();
 }
 $('send').onclick = () => busy ? window.fingo.command({ type: 'abort' }) : send();
-$('regen').onclick = () => { if (!busy && lastUserMsg) { input.value = lastUserMsg; send(); } };
 $('folderBtn').onclick = chooseFolder;
-$('modelPick').onchange = e => setModel(e.target.value);
-$('thinkPick').onchange = async e => {
-  cfg.thinkingLevel = e.target.value;
-  await window.fingo.saveCfg({ thinkingLevel: cfg.thinkingLevel }, false);
-  await window.fingo.command({ type: 'set_thinking_level', level: cfg.thinkingLevel });
-};
 $('permPill').onclick = async () => {
   const i = PERM_MODES.findIndex(m => m.id === cfg.permissionMode);
   cfg.permissionMode = PERM_MODES[(i + 1) % PERM_MODES.length].id;

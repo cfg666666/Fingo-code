@@ -320,7 +320,7 @@ app.whenReady().then(() => {
       else if (view === 'theme') { await win.webContents.executeJavaScript("document.getElementById('railTheme').click()"); await new Promise(r => setTimeout(r, 800)); }
       else if (view === 'files') { await win.webContents.executeJavaScript("document.getElementById('toggleFiles').click()"); await new Promise(r => setTimeout(r, 800)); }
       else if (view === 'settings') { await win.webContents.executeJavaScript("document.getElementById('openSettings').click()"); await new Promise(r => setTimeout(r, 800)); }
-      else if (view === 'chat-demo') {
+      else if (view === 'chat-demo' || view === 'picker') {
         await win.webContents.executeJavaScript(`(function(){
           document.getElementById('col').innerHTML='';
           addUser('把登录页的按钮改成胶囊形，顺便跑一下测试');
@@ -332,6 +332,7 @@ app.whenReady().then(() => {
           addAssistant('改完了，测试全过。');
           document.getElementById('log').scrollTop = 0;
         })()`);
+        if (view === 'picker') await win.webContents.executeJavaScript("document.getElementById('log').scrollTop=document.getElementById('log').scrollHeight;document.querySelector('#modelPick .picker-btn').click()");
         await new Promise(r => setTimeout(r, 600));
       }
       try { const img = await win.webContents.capturePage(); fs.writeFileSync(process.env.FINGO_SCREENSHOT, img.toPNG()); console.log('screenshot saved'); } catch (e) { console.log('screenshot failed', e); }

@@ -2,7 +2,7 @@
 <style>
 :root{--bg:#161311;--rail:#100e0c;--side:#12100e;--panel:#1c1916;--panel2:#26211c;--composer:#1f1b17;--text:#f4f0e8;--muted:#a89f92;--faint:#71685c;--accent:#cda45e;--on-accent:#221806;--danger:#d97762;--green:#93a98b;--line:rgba(244,240,232,.08)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:radial-gradient(900px 600px at 18% -10%,rgba(205,164,94,.10),transparent 60%),radial-gradient(800px 600px at 105% 110%,rgba(205,164,94,.06),transparent 60%),var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
+body{background:radial-gradient(900px 600px at 18% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 60%),radial-gradient(800px 600px at 105% 110%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 60%),var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
 ::selection{background:rgba(205,164,94,.28)}
 button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text)}
 svg{display:block}
@@ -18,15 +18,15 @@ svg{display:block}
 aside#side{width:264px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(255,255,255,.03);display:flex;flex-direction:column;min-height:0;padding:16px 12px 12px}
 aside#side.hidden{display:none}
 .side-head{display:flex;align-items:center;gap:6px;padding:2px 8px 14px;position:relative}
-#appMenu{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:600;letter-spacing:-.2px;padding:4px 6px;border-radius:8px}
+#appMenu{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:600;letter-spacing:-.2px;padding:4px 6px;border-radius:8px;color:var(--text)}
 #appMenu:hover{background:var(--panel)}
-#appMenu .chev{color:var(--faint)}
+#appMenu .chev{color:var(--muted)}
 .side-head .grow{flex:1}
 .icon-btn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .icon-btn:hover{color:var(--text);background:var(--panel)}
-#appDrop{position:absolute;top:44px;left:8px;width:200px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:6px;display:none;z-index:20;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+#appDrop{position:absolute;top:44px;left:8px;width:200px;background:color-mix(in srgb,var(--panel2) 82%,transparent);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--line);border-radius:16px;padding:6px;display:none;z-index:20;box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
 #appDrop.show{display:block}
-#appDrop button{display:flex;width:100%;text-align:left;padding:9px 12px;border-radius:9px;font-size:14px;color:var(--muted)}
+#appDrop button{display:flex;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:14px;color:var(--text)}
 #appDrop button:hover{background:var(--panel);color:var(--text)}
 #sessSearch{display:none;width:100%;background:var(--panel);border:1px solid transparent;border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:9px 12px;outline:0;margin-bottom:10px}
 #sessSearch.show{display:block}
@@ -56,6 +56,8 @@ aside#side.hidden{display:none}
 main{flex:1;display:flex;flex-direction:column;min-width:0;background:transparent}
 #mainHead{height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px}
 #mainHead .grow{flex:1}
+#toggleFiles{margin-left:6px}
+#toggleFiles.active{color:var(--accent);background:color-mix(in srgb,var(--panel) 72%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
 #status{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--faint)}
 #status .dot{width:7px;height:7px;border-radius:99px;background:var(--green);display:inline-block;margin-right:6px}
 #status .dot.busy{background:var(--accent);animation:breathe 1.6s ease-in-out infinite}
@@ -75,8 +77,10 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;background:transparen
 .msg .who{font-size:11px;color:var(--faint);letter-spacing:2px;margin-bottom:8px}
 .msg.sys{font-size:13px;color:var(--faint);text-align:center}
 .msg.err{font-size:13px;color:var(--danger);white-space:pre-wrap}
-.msg .copy{font-size:12px;color:var(--faint);margin-top:8px;padding:4px 10px;border-radius:980px}
-.msg .copy:hover{color:var(--accent);background:var(--panel)}
+.msg-actions{display:flex;gap:4px;margin-top:8px}
+.msg .copy,.msg .regen-btn{font-size:12px;color:var(--muted);padding:4px 10px;border-radius:980px}
+.msg .copy:hover,.msg .regen-btn:hover{color:var(--accent);background:var(--panel)}
+.md pre .copy{margin-top:0}
 .md p{margin:0 0 14px}.md ul,.md ol{margin:0 0 14px 22px}.md li{margin:4px 0}
 .md h1,.md h2,.md h3{font-weight:600;margin:24px 0 12px;line-height:1.2}
 .md h1{font-size:32px;letter-spacing:-.5px}.md h2{font-size:22px}.md h3{font-size:16px}
@@ -130,9 +134,21 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 #plusBtn:hover{color:var(--text);background:var(--panel)}
 #permPill b{color:var(--accent);font-weight:600}
 .controls .grow{flex:1}
-select.ctl{appearance:none;border:0;outline:0;cursor:pointer;background:transparent;font:inherit}
-select.ctl option{background:var(--panel2);color:var(--text)}
-#modelPick{max-width:210px}
+.picker{position:relative;flex:none}
+.picker-btn{font-size:13px;color:var(--muted);padding:7px 10px 7px 12px;border-radius:980px;display:flex;align-items:center;gap:6px;max-width:230px}
+.picker-btn:hover,.picker.open .picker-btn{color:var(--text);background:color-mix(in srgb,var(--panel) 72%,transparent)}
+.picker-btn .picker-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.picker-btn svg{flex:none;color:var(--faint);transition:transform .18s ease}
+.picker.open .picker-btn svg{transform:rotate(180deg)}
+.picker-menu{position:absolute;right:0;bottom:calc(100% + 10px);min-width:210px;max-width:300px;padding:6px;border-radius:18px;background:color-mix(in srgb,var(--panel2) 80%,transparent);backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);border:1px solid var(--line);box-shadow:0 22px 50px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);display:none;z-index:30}
+.picker.open .picker-menu{display:block;animation:picker-in .16s ease}
+@keyframes picker-in{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+.picker-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;border-radius:12px;font-size:13.5px;color:var(--muted);white-space:nowrap}
+.picker-item:hover{background:color-mix(in srgb,var(--panel) 78%,transparent);color:var(--text)}
+.picker-item.sel{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.picker-item .tick{width:16px;flex:none;color:var(--accent);font-size:12px;text-align:center}
+.picker-item .name{overflow:hidden;text-overflow:ellipsis}
+#thinkPick .picker-menu{min-width:150px}
 #send{width:36px;height:36px;flex:none;border-radius:99px;background:var(--text);color:#171412;display:flex;align-items:center;justify-content:center}
 #send:hover{background:var(--accent);color:var(--on-accent)}
 #send.stop{background:var(--danger);color:#2a0f08}
@@ -140,8 +156,9 @@ select.ctl option{background:var(--panel2);color:var(--text)}
 #setupHint.show{display:block}
 #setupHint button{color:var(--accent);font-size:13px}
 /* ---- file panel (right, toggle) ---- */
-#filePanel{width:280px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-left:1px solid var(--line);box-shadow:inset 1px 0 0 rgba(255,255,255,.03);display:none;flex-direction:column;min-height:0;padding:16px 12px}
-#filePanel.show{display:flex}
+#filePanel{width:280px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-left:1px solid var(--line);box-shadow:inset 1px 0 0 rgba(255,255,255,.03),-18px 0 40px rgba(0,0,0,.18);display:none;flex-direction:column;min-height:0;padding:16px 12px}
+#filePanel.show{display:flex;animation:panel-in .22s ease}
+@keyframes panel-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
 #tree{flex:1;overflow:auto;font-size:13.5px;padding-bottom:12px}
 .node{padding:5px 10px;border-radius:8px;white-space:nowrap;cursor:pointer;color:var(--muted)}
 .node:hover{background:var(--panel);color:var(--text)}
@@ -176,9 +193,10 @@ dialog .row{display:flex;gap:10px;margin-top:28px}
 #plugOut{font-family:Consolas,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:120px;overflow:auto;margin-top:14px}
 #viewDlg{width:min(760px,94vw)}
 .preset-row{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px}
-.preset{width:64px;height:64px;border-radius:16px;border:2px solid transparent;cursor:pointer;position:relative;overflow:hidden}
-.preset.sel{border-color:var(--accent)}
-.preset span{position:absolute;left:0;right:0;bottom:0;font-size:11px;text-align:center;padding:3px 0;background:rgba(0,0,0,.45);color:#fff}
+.preset{width:64px;height:64px;border-radius:16px;border:0;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35);background-clip:padding-box;transition:transform .15s ease,box-shadow .15s ease}
+.preset:hover{transform:translateY(-1px)}
+.preset.sel{box-shadow:inset 0 0 0 2px var(--accent),0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent)}
+.preset span{position:absolute;left:0;right:0;bottom:0;font-size:11px;line-height:1.5;text-align:center;padding:2px 0 3px;background:rgba(0,0,0,.48);color:#fff;pointer-events:none}
 .color-row{display:flex;gap:14px;align-items:center;margin-top:8px}
 .color-row label{margin:0;flex:1}
 input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;background:var(--side);border:1px solid var(--line);cursor:pointer}
@@ -189,9 +207,6 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
   <nav id="rail">
     <button class="rail-btn active" id="railHome" title="新聊天">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
-    </button>
-    <button class="rail-btn" id="toggleFiles" title="项目文件">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
     </button>
     <button class="rail-btn" id="railPlugins" title="插件与技能">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>
@@ -252,6 +267,9 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
         <span id="stModel"></span><span id="stCwd"></span>
         <span id="stTokens">0 tokens</span><span id="stCtx"></span>
       </div>
+      <button class="icon-btn" id="toggleFiles" title="项目文件（右侧栏）" aria-label="项目文件">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.5 4v16"/></svg>
+      </button>
     </div>
     <div id="log"><div class="col" id="col"></div></div>
     <div id="approval">
@@ -279,13 +297,9 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
             <button class="ctl" id="permPill" title="权限模式（点击切换）：请求批准 / 项目内自动 / 完全权限"><b id="permLabel">请求批准</b></button>
-            <button class="ctl" id="regen" title="重新生成上一条">重新生成</button>
             <div class="grow"></div>
-            <select class="ctl" id="modelPick" title="模型"></select>
-            <select class="ctl" id="thinkPick" title="思考强度">
-              <option value="off">思考 关</option><option value="low">思考 低</option>
-              <option value="medium">思考 中</option><option value="high">思考 高</option>
-            </select>
+            <div class="picker" id="modelPick"></div>
+            <div class="picker" id="thinkPick"></div>
             <button id="send" title="发送 Enter">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>
