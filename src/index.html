@@ -1,0 +1,330 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"><title>Fingo Code</title>
+<style>
+:root{--bg:#171412;--rail:#080707;--side:#0d0b0a;--panel:#1e1a17;--panel2:#28221d;--composer:#211d19;--text:#f4f0e8;--muted:#a89f92;--faint:#71685c;--accent:#cda45e;--on-accent:#221806;--danger:#d97762;--green:#93a98b;--line:rgba(244,240,232,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
+::selection{background:rgba(205,164,94,.28)}
+button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text)}
+svg{display:block}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#332c25;border-radius:99px}::-webkit-scrollbar-track{background:transparent}
+#app{display:flex;height:100vh}
+/* ---- left icon rail ---- */
+#rail{width:52px;flex:none;background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.rail-btn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.rail-btn:hover{color:var(--text);background:var(--panel)}
+.rail-btn.active{color:var(--text);background:var(--panel2)}
+#rail .grow{flex:1}
+/* ---- sidebar ---- */
+aside#side{width:264px;flex:none;background:var(--side);display:flex;flex-direction:column;min-height:0;padding:16px 12px 12px}
+aside#side.hidden{display:none}
+.side-head{display:flex;align-items:center;gap:6px;padding:2px 8px 14px;position:relative}
+#appMenu{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:600;letter-spacing:-.2px;padding:4px 6px;border-radius:8px}
+#appMenu:hover{background:var(--panel)}
+#appMenu .chev{color:var(--faint)}
+.side-head .grow{flex:1}
+.icon-btn{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.icon-btn:hover{color:var(--text);background:var(--panel)}
+#appDrop{position:absolute;top:44px;left:8px;width:200px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:6px;display:none;z-index:20;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+#appDrop.show{display:block}
+#appDrop button{display:flex;width:100%;text-align:left;padding:9px 12px;border-radius:9px;font-size:14px;color:var(--muted)}
+#appDrop button:hover{background:var(--panel);color:var(--text)}
+#sessSearch{display:none;width:100%;background:var(--panel);border:1px solid transparent;border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:9px 12px;outline:0;margin-bottom:10px}
+#sessSearch.show{display:block}
+#sessSearch:focus{border-color:rgba(205,164,94,.45)}
+#sessSearch::placeholder{color:var(--faint)}
+#newChat{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:10px;font-size:14px;color:var(--text)}
+#newChat:hover{background:var(--panel)}
+.side-sec{padding:22px 10px 8px;font-size:13px;font-weight:600;color:var(--text);display:flex;justify-content:space-between;align-items:center}
+.side-sec button{color:var(--faint);font-size:12px;font-weight:400}
+.side-sec button:hover{color:var(--accent)}
+#sideProject{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:10px;font-size:14px;color:var(--muted)}
+#sideProject:hover{background:var(--panel);color:var(--text)}
+#sideProject .pname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sessions{overflow-y:auto;min-height:0}
+.sess{padding:9px 10px;border-radius:10px;cursor:pointer;display:flex;gap:8px;align-items:baseline;color:var(--muted)}
+.sess:hover{background:var(--panel);color:var(--text)}
+.sess.active{background:var(--panel);color:var(--text)}
+.sess .t{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess .x{color:var(--faint);font-size:12px;display:none}
+.sess:hover .x{display:block}
+.sess .x:hover{color:var(--danger)}
+.empty-note{padding:6px 10px;font-size:13px;color:var(--faint);line-height:1.6}
+.side-foot{margin-top:auto;padding-top:14px;display:flex;flex-direction:column;gap:2px}
+.side-foot button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 10px;border-radius:10px;font-size:14px;color:var(--muted)}
+.side-foot button:hover{background:var(--panel);color:var(--text)}
+/* ---- main ---- */
+main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+#mainHead{height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px}
+#mainHead .grow{flex:1}
+#status{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--faint)}
+#status .dot{width:7px;height:7px;border-radius:99px;background:var(--green);display:inline-block;margin-right:6px}
+#status .dot.busy{background:var(--accent);animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.35}}
+#stModel,#stCwd{display:none}
+#log{flex:1;overflow-y:auto;padding:24px 24px 16px}
+.col{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:26px;min-height:100%}
+#hero{text-align:center;margin:auto 0;padding:40px 0}
+#hero .mark{width:64px;height:64px;margin:0 auto 26px;color:var(--faint)}
+#hero h1{font-size:32px;font-weight:600;letter-spacing:-.5px;line-height:1.25}
+#hero p{font-size:15px;color:var(--muted);margin-top:12px}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+.chip{font-size:13px;color:var(--muted);background:var(--panel);padding:8px 15px;border-radius:980px}
+.chip:hover{color:var(--text);background:var(--panel2)}
+.msg{line-height:1.65;font-size:15.5px;word-break:break-word}
+.msg.me{align-self:flex-end;background:var(--panel2);padding:11px 18px;border-radius:22px;max-width:75%;white-space:pre-wrap}
+.msg .who{font-size:11px;color:var(--faint);letter-spacing:2px;margin-bottom:8px}
+.msg.sys{font-size:13px;color:var(--faint);text-align:center}
+.msg.err{font-size:13px;color:var(--danger);white-space:pre-wrap}
+.msg .copy{font-size:12px;color:var(--faint);margin-top:8px;padding:4px 10px;border-radius:980px}
+.msg .copy:hover{color:var(--accent);background:var(--panel)}
+.md p{margin:0 0 14px}.md ul,.md ol{margin:0 0 14px 22px}.md li{margin:4px 0}
+.md h1,.md h2,.md h3{font-weight:600;margin:24px 0 12px;line-height:1.2}
+.md h1{font-size:32px;letter-spacing:-.5px}.md h2{font-size:22px}.md h3{font-size:16px}
+.md code{font-family:Consolas,"Cascadia Mono",monospace;font-size:13.5px;background:var(--panel2);padding:2px 7px;border-radius:6px;color:var(--accent)}
+.md pre{background:var(--panel);border-radius:16px;padding:20px;overflow:auto;margin:0 0 14px;position:relative}
+.md pre code{background:none;padding:0;color:var(--text);font-size:13.5px;line-height:1.6}
+.md pre .copy{position:absolute;top:10px;right:10px}
+.md blockquote{border-left:3px solid var(--accent);padding-left:16px;color:var(--muted);margin:0 0 14px}
+.md a{color:var(--accent)}
+.tok-k{color:#cdb894}.tok-s{color:#a8b79b}.tok-c{color:var(--faint);font-style:italic}.tok-n{color:#d99a5b}
+details.tool{background:var(--panel);border-radius:16px;padding:14px 20px;font-size:14px}
+details.tool summary{cursor:pointer;color:var(--muted);list-style:none;display:flex;gap:10px;align-items:baseline}
+details.tool summary::-webkit-details-marker{display:none}
+details.tool .dot{width:8px;height:8px;border-radius:99px;background:var(--accent);flex:none;align-self:center}
+details.tool.done .dot{background:var(--green)}
+details.tool.fail .dot{background:var(--danger)}
+details.tool .body{margin-top:12px}
+details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow:auto;font-family:Consolas,monospace;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:360px}
+.diff-add{color:var(--green)}.diff-del{color:var(--danger)}.diff-ctx{color:var(--faint)}
+/* approval */
+#approval{max-width:780px;margin:0 auto 12px;width:calc(100% - 48px);background:var(--panel2);border-radius:20px;padding:20px 24px;display:none}
+#approval.show{display:block}
+#approval h3{font-size:16px;font-weight:600;margin-bottom:8px}
+#approval pre{font-family:Consolas,monospace;font-size:13px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;margin-bottom:16px}
+#approval .row{display:flex;gap:10px}
+.btn-accent{background:var(--accent);color:var(--on-accent);font-weight:600;padding:9px 22px;border-radius:980px;font-size:14px}
+.btn-ghost{background:var(--panel);color:var(--muted);padding:9px 22px;border-radius:980px;font-size:14px}
+.btn-ghost:hover{color:var(--text)}
+/* ---- floating composer ---- */
+#composer{flex:none;padding:4px 24px 26px;position:relative}
+.composer-wrap{max-width:780px;margin:0 auto;position:relative}
+#slash{position:absolute;bottom:calc(100% + 10px);left:0;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:8px;display:none;z-index:6;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+#slash.show{display:block}
+#slash .item{padding:10px 14px;border-radius:10px;cursor:pointer;display:flex;gap:14px;font-size:14px}
+#slash .item.sel,#slash .item:hover{background:var(--panel)}
+#slash .cmd{color:var(--accent);font-family:Consolas,monospace}
+#slash .desc{color:var(--muted)}
+.proj-row{display:flex;align-items:center;gap:18px;padding:0 18px 10px;font-size:13px;color:var(--muted)}
+.proj-row .where{display:flex;align-items:center;gap:7px;color:var(--text)}
+#folderBtn{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);padding:4px 6px;border-radius:8px;max-width:340px}
+#folderBtn:hover{color:var(--text);background:var(--panel)}
+#folderBtn .fname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box{background:var(--composer);border:1px solid var(--line);border-radius:26px;padding:18px 18px 12px;box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.box:focus-within{border-color:rgba(205,164,94,.35)}
+#input{width:100%;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:16px;resize:none;max-height:160px;line-height:1.5;padding:0 4px}
+#input::placeholder{color:var(--faint)}
+.controls{display:flex;align-items:center;gap:6px;margin-top:12px}
+.ctl{font-size:13px;color:var(--muted);padding:7px 12px;border-radius:980px;display:flex;align-items:center;gap:7px}
+.ctl:hover{color:var(--text);background:var(--panel)}
+#plusBtn{width:32px;height:32px;border-radius:99px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+#plusBtn:hover{color:var(--text);background:var(--panel)}
+#permPill b{color:var(--accent);font-weight:600}
+.controls .grow{flex:1}
+select.ctl{appearance:none;border:0;outline:0;cursor:pointer;background:transparent;font:inherit}
+select.ctl option{background:var(--panel2);color:var(--text)}
+#modelPick{max-width:210px}
+#send{width:36px;height:36px;flex:none;border-radius:99px;background:var(--text);color:#171412;display:flex;align-items:center;justify-content:center}
+#send:hover{background:var(--accent);color:var(--on-accent)}
+#send.stop{background:var(--danger);color:#2a0f08}
+#setupHint{display:none;text-align:center;margin-top:12px;font-size:13px;color:var(--faint)}
+#setupHint.show{display:block}
+#setupHint button{color:var(--accent);font-size:13px}
+/* ---- file panel (right, toggle) ---- */
+#filePanel{width:280px;flex:none;background:var(--side);display:none;flex-direction:column;min-height:0;padding:16px 12px}
+#filePanel.show{display:flex}
+#tree{flex:1;overflow:auto;font-size:13.5px;padding-bottom:12px}
+.node{padding:5px 10px;border-radius:8px;white-space:nowrap;cursor:pointer;color:var(--muted)}
+.node:hover{background:var(--panel);color:var(--text)}
+.node.dir{color:var(--text)}
+.kids{margin-left:14px}
+.kids.closed{display:none}
+/* dialogs */
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:24px;width:min(560px,92vw);padding:36px;margin:auto}
+dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(8px)}
+dialog h2{font-size:32px;font-weight:600;letter-spacing:-.5px;margin-bottom:8px}
+dialog .sub{color:var(--muted);font-size:14px;line-height:1.6;margin-bottom:8px}
+dialog label{display:block;margin:20px 0 8px;font-size:12px;color:var(--faint);letter-spacing:2px}
+dialog input,dialog select{width:100%;background:var(--side);color:var(--text);border:1px solid transparent;border-radius:12px;padding:13px 16px;font:inherit;font-size:15px;outline:0}
+dialog input:focus,dialog select:focus{border-color:rgba(205,164,94,.45)}
+dialog .row{display:flex;gap:10px;margin-top:28px}
+#plugDlg{width:min(760px,94vw);max-height:88vh}
+.tabs{display:flex;gap:8px;margin:20px 0 16px}
+.tab{font-size:14px;color:var(--muted);padding:8px 18px;border-radius:980px;background:var(--side)}
+.tab.sel{color:var(--on-accent);background:var(--accent);font-weight:600}
+.install-row{display:flex;gap:10px;margin-bottom:20px}
+.install-row input{flex:1}
+#plugList{overflow-y:auto;max-height:46vh;display:flex;flex-direction:column;gap:10px}
+.plug{background:var(--side);border-radius:16px;padding:16px 20px;display:flex;align-items:center;gap:14px}
+.plug .info{flex:1;min-width:0}
+.plug .name{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plug .desc{font-size:12px;color:var(--faint);margin-top:4px;line-height:1.5;word-break:break-all}
+.plug .scope{font-size:12px;color:var(--accent)}
+.plug button{font-size:12px;padding:7px 14px;border-radius:980px;background:var(--panel2);color:var(--muted);flex:none}
+.plug button:hover{color:var(--text)}
+.plug button.on{color:var(--accent)}
+.plug button.del:hover{color:var(--danger)}
+#plugOut{font-family:Consolas,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:120px;overflow:auto;margin-top:14px}
+#viewDlg{width:min(760px,94vw)}
+#viewBody{max-height:64vh;overflow:auto;line-height:1.65;font-size:15px}
+#viewBody pre{font-family:Consolas,monospace;font-size:13px;white-space:pre-wrap;word-break:break-all}
+</style></head><body>
+<div id="app">
+  <nav id="rail">
+    <button class="rail-btn active" id="railHome" title="新聊天">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+    </button>
+    <button class="rail-btn" id="toggleFiles" title="项目文件">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </button>
+    <button class="rail-btn" id="railPlugins" title="插件与技能">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>
+    </button>
+    <div class="grow"></div>
+    <button class="rail-btn" id="railSettings" title="设置 Ctrl+,">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+    </button>
+  </nav>
+
+  <aside id="side">
+    <div class="side-head">
+      <button id="appMenu" title="Fingo Code 菜单">Fingo Code
+        <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="grow"></div>
+      <button class="icon-btn" id="searchToggle" title="搜索聊天">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      </button>
+      <div id="appDrop">
+        <button id="dropNew">新聊天</button>
+        <button id="dropPlugins">插件与技能</button>
+        <button id="dropSettings">设置</button>
+      </div>
+    </div>
+    <input id="sessSearch" placeholder="搜索聊天…">
+    <button id="newChat" title="新聊天 Ctrl+N">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      新聊天
+    </button>
+    <div class="side-sec">项目</div>
+    <button id="sideProject" title="选择项目文件夹">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <span class="pname" id="sideProjectName">没有项目</span>
+    </button>
+    <div class="side-sec">最近</div>
+    <div id="sessions"></div>
+    <div class="side-foot">
+      <button id="openPlugins">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>
+        插件
+      </button>
+      <button id="openSettings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+        设置
+      </button>
+    </div>
+  </aside>
+
+  <main>
+    <div id="mainHead">
+      <button class="icon-btn" id="toggleSide" title="侧边栏 Ctrl+B">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>
+      </button>
+      <div class="grow"></div>
+      <div id="status">
+        <span><span class="dot" id="stateDot"></span><span id="stateText">就绪</span></span>
+        <span id="stModel"></span><span id="stCwd"></span>
+        <span id="stTokens">0 tokens</span><span id="stCtx"></span>
+      </div>
+    </div>
+    <div id="log"><div class="col" id="col"></div></div>
+    <div id="approval">
+      <h3 id="apTitle">允许执行？</h3>
+      <pre id="apDetail"></pre>
+      <div class="row"><button class="btn-accent" id="apYes">允许</button><button class="btn-ghost" id="apNo">拒绝</button></div>
+    </div>
+    <div id="composer">
+      <div class="composer-wrap">
+        <div id="slash"></div>
+        <div class="proj-row">
+          <span class="where">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+            此计算机
+          </span>
+          <button id="folderBtn" title="选择项目文件夹">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span class="fname" id="folderName">选择项目</span>
+          </button>
+        </div>
+        <div class="box">
+          <textarea id="input" rows="2" placeholder="随心输入"></textarea>
+          <div class="controls">
+            <button id="plusBtn" title="命令（/）">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button class="ctl" id="permPill" title="权限模式：改文件/跑命令前是否先问你"><b id="permLabel">请求批准</b></button>
+            <button class="ctl" id="regen" title="重新生成上一条">重新生成</button>
+            <div class="grow"></div>
+            <select class="ctl" id="modelPick" title="模型"></select>
+            <select class="ctl" id="thinkPick" title="思考强度">
+              <option value="off">思考 关</option><option value="low">思考 低</option>
+              <option value="medium">思考 中</option><option value="high">思考 高</option>
+            </select>
+            <button id="send" title="发送 Enter">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="setupHint">还没填模型接口，<button id="setupHintBtn">去设置里填免费的 Cloudflare 接口</button></div>
+      </div>
+    </div>
+  </main>
+
+  <aside id="filePanel">
+    <div class="side-sec" style="padding-top:4px">项目文件<button id="refreshTree">刷新</button></div>
+    <div id="tree"></div>
+  </aside>
+</div>
+
+<dialog id="dlg">
+  <h2>设置</h2>
+  <p class="sub">OpenAI 兼容接口。免费推荐 Cloudflare Workers AI：Base URL 填 https://api.cloudflare.com/client/v4/accounts/你的账号ID/ai/v1 。Key 只存在本机。</p>
+  <label>BASE URL</label><input id="baseUrl" placeholder="https://…/v1">
+  <label>API KEY</label><input id="apiKey" type="password">
+  <label>模型 ID</label><input id="model">
+  <label>权限模式</label>
+  <select id="permSel"><option value="ask">询问 — 改文件/跑命令前先问我</option><option value="auto">自动 — 直接执行</option></select>
+  <div class="row"><button class="btn-accent" id="saveCfg">保存</button><button class="btn-ghost" id="cancelCfg">取消</button></div>
+</dialog>
+<dialog id="plugDlg">
+  <h2>插件</h2>
+  <p class="sub">扩展和技能装在 Pi 原生目录，启用后内核自动重启。扩展以你的系统权限运行，只装可信来源。技能用 <b>/skill:名字</b> 调用。</p>
+  <div class="tabs">
+    <button class="tab sel" data-tab="extension">扩展</button>
+    <button class="tab" data-tab="skill">技能</button>
+    <button class="tab" data-tab="package">包</button>
+  </div>
+  <div class="install-row">
+    <input id="plugSource" placeholder="npm:包名 或 git:github.com/用户/仓库">
+    <button class="btn-accent" id="plugInstall">安装</button>
+    <button class="btn-ghost" id="plugLocal">本地文件夹</button>
+  </div>
+  <div id="plugList"></div>
+  <div id="plugOut"></div>
+  <div class="row"><button class="btn-ghost" id="plugClose">关闭</button></div>
+</dialog>
+<dialog id="viewDlg">
+  <h2 id="viewTitle" style="font-size:24px">查看</h2>
+  <div id="viewBody" class="md"></div>
+  <div class="row"><button class="btn-ghost" id="viewClose">关闭</button></div>
+</dialog>
+<script src="renderer.js"></script></body></html>

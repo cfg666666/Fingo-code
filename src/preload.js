@@ -1,0 +1,20 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('fingo', {
+  getCfg: () => ipcRenderer.invoke('cfg:get'),
+  saveCfg: (c, restart) => ipcRenderer.invoke('cfg:save', c, restart),
+  chooseFolder: () => ipcRenderer.invoke('folder:choose'),
+  start: () => ipcRenderer.invoke('pi:start'),
+  command: cmd => ipcRenderer.invoke('pi:command', cmd),
+  uiResponse: resp => ipcRenderer.invoke('pi:ui-response', resp),
+  listSessions: () => ipcRenderer.invoke('sessions:list'),
+  deleteSession: p => ipcRenderer.invoke('sessions:delete', p),
+  fileTree: () => ipcRenderer.invoke('fs:tree'),
+  copy: text => ipcRenderer.invoke('clipboard:write', text),
+  listPlugins: () => ipcRenderer.invoke('plugins:list'),
+  togglePlugin: item => ipcRenderer.invoke('plugins:toggle', item),
+  deletePlugin: item => ipcRenderer.invoke('plugins:delete', item),
+  viewPlugin: item => ipcRenderer.invoke('plugins:view', item),
+  installLocal: () => ipcRenderer.invoke('plugins:install-local'),
+  installSource: s => ipcRenderer.invoke('plugins:install-source', s),
+  onEvent: fn => ipcRenderer.on('pi-event', (_e, d) => fn(d)),
+});

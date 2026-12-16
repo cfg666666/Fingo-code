@@ -1,0 +1,35 @@
+{
+  "build": {
+    "appId": "cc.loc.fingo.code",
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "productName": "Fingo Code",
+    "win": {
+      "target": "zip",
+      "signAndEditExecutable": false
+    },
+    "asarUnpack": [
+      "node_modules/@earendil-works/**",
+      "node_modules/quickjs-wasi/**"
+    ]
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  },
+  "description": "Fingo Code — Pi 内核桌面编程工具",
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "fingo-code",
+  "scripts": {
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node test/rpc-smoke.js",
+    "dist:win": "electron-builder --win zip",
+    "start": "electron ."
+  },
+  "version": "0.2.1"
+}

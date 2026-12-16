@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+models.json
+settings.json
+sessions/
+.DS_Store
