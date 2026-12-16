@@ -2,7 +2,7 @@
 
 Pi 内核的桌面编程工具，暖黑 + 黄铜琥珀、Codex 式布局（窄图标栏 + 侧边栏 + 居中空状态 + 悬浮输入卡），中文界面，省 token。
 
-![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat-square&logo=javascript&logoColor=black) ![Electron](https://img.shields.io/badge/Electron-39-47848F?style=flat-square&logo=electron&logoColor=white) ![Pi](https://img.shields.io/badge/Pi-kernel-cda45e?style=flat-square) ![Windows](https://img.shields.io/badge/Windows-x64-0078D6?style=flat-square&logo=windows&logoColor=white) [![release](https://img.shields.io/badge/release-v0.2.2-cda45e?style=flat-square)](https://github.com/cfg666666/Fingo-code/releases/tag/v0.2.2) ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square) [![CI](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml/badge.svg)](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat-square&logo=javascript&logoColor=black) ![Electron](https://img.shields.io/badge/Electron-39-47848F?style=flat-square&logo=electron&logoColor=white) ![Pi](https://img.shields.io/badge/Pi-kernel-cda45e?style=flat-square) ![Windows](https://img.shields.io/badge/Windows-x64-0078D6?style=flat-square&logo=windows&logoColor=white) [![release](https://img.shields.io/badge/release-v0.2.3-cda45e?style=flat-square)](https://github.com/cfg666666/Fingo-code/releases/tag/v0.2.3) ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square) [![CI](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml/badge.svg)](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml)
 
 ![主界面](docs/screenshots/main.svg)
 
@@ -15,7 +15,8 @@ Pi 内核的桌面编程工具，暖黑 + 黄铜琥珀、Codex 式布局（窄�
 - 会话列表/历史：新对话、切换、删除，本地持久化（Pi session 文件），重启自动恢复上次会话
 - 项目文件夹 + 文件树侧边栏（点文件把路径放进输入框）
 - 模型选择器（Cloudflare 免费模型预设，可热切换）+ 思考强度 + 设置持久化
-- 权限模式：询问（改文件/跑命令前弹确认卡）/ 自动（直接执行），顶栏一键切换
+- 权限模式三档（对齐 Codex）：请求批准（改文件/跑命令前弹确认卡）/ 项目内自动（仅项目文件夹内可改动，文件夹外和命令先问）/ 完全权限（直接执行），输入框左下角点击切换
+- 主题编辑器：左侧栏底部调色盘，6 个预设（暖黑黄铜默认）+ 自定义强调色/背景色，液态玻璃毛玻璃界面，立即生效并保存
 - 工具调用卡片（可折叠）、edit/write 的 diff 视图（+/- 行）
 - Markdown 渲染 + 代码高亮 + 复制按钮
 - Token 用量与上下文占比（状态栏：模型 / 项目 / tokens）
@@ -61,5 +62,5 @@ Electron 主进程以 RPC 模式（JSONL）拉起 `@earendil-works/pi-coding-age
 
 ## 已知限制
 
-- 「自动」权限模式下工具直接执行，注意选对项目文件夹。
+- 「完全权限」模式下工具直接执行，注意选对项目文件夹；「项目内自动」只自动放行项目文件夹内的文件改动，命令仍会先问。
 - Windows 真机未测（Linux 云电脑开发；RPC、会话、扩展加载与窗口截图已在云端验证）。

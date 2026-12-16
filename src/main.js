@@ -8,22 +8,36 @@ const pending = new Map();
 const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
 const agentDir = () => path.join(app.getPath('userData'), 'pi-agent');
 const sessionsDir = () => path.join(app.getPath('userData'), 'sessions');
-const DEFAULTS = { baseUrl: '', apiKey: '', model: '@cf/openai/gpt-oss-120b', cwd: '', permissionMode: 'ask', thinkingLevel: 'medium', lastSession: '', sidebar: true };
+const DEFAULTS = { baseUrl: '', apiKey: '', model: '@cf/openai/gpt-oss-120b', cwd: '', permissionMode: 'ask', theme: null, thinkingLevel: 'medium', lastSession: '', sidebar: true };
 const PRESET_MODELS = ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b', '@cf/qwen/qwen2.5-coder-32b-instruct', '@cf/qwen/qwen3.8-27b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'];
-const loadCfg = () => { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; } catch { return { ...DEFAULTS }; } };
+const loadCfg = () => { try { const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; if (c.permissionMode === 'auto') c.permissionMode = 'full'; if (!['ask', 'workspace', 'full'].includes(c.permissionMode)) c.permissionMode = 'ask'; return c; } catch { return { ...DEFAULTS }; } };
 const saveCfg = c => { fs.mkdirSync(path.dirname(cfgPath()), { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); };
 
 // Permission gate extension: in "ask" mode, bash/write/edit wait for a UI confirm
 // (Pi forwards it as extension_ui_request; we answer extension_ui_response).
 const PERMISSION_EXT = [
+  '// Permission modes (Codex-style): ask = approve every write/edit/bash;',
+  '// workspace = edits inside the project folder run freely, edits outside it',
+  '// and bash commands ask first; full = never ask.',
+  'import path from "node:path";',
   'export default function (pi) {',
   '  pi.on("tool_call", async (event, ctx) => {',
-  '    if (process.env.FINGO_PERMISSION !== "ask") return;',
+  '    const mode = process.env.FINGO_PERMISSION || "ask";',
+  '    if (mode === "full") return;',
   '    if (!["bash", "write", "edit"].includes(event.toolName)) return;',
   '    const input = event.input || {};',
+  '    let outside = false;',
+  '    if (mode === "workspace" && event.toolName !== "bash") {',
+  '      let root = path.resolve(process.env.FINGO_WORKSPACE || process.cwd());',
+  '      let target = path.resolve(root, String(input.path || input.file_path || ""));',
+  '      if (process.platform === "win32") { root = root.toLowerCase(); target = target.toLowerCase(); }',
+  '      const rel = path.relative(root, target);',
+  '      outside = rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel);',
+  '      if (!outside) return;',
+  '    }',
   '    let detail = event.toolName === "bash" ? String(input.command || "") : String(input.path || input.file_path || "");',
   '    if (input.oldText) detail += "\\n- " + String(input.oldText).slice(0, 300) + "\\n+ " + String(input.newText || "").slice(0, 300);',
-  '    const label = { bash: "运行命令", write: "写入文件", edit: "修改文件" }[event.toolName];',
+  '    const label = { bash: "运行命令", write: "写入文件", edit: "修改文件" }[event.toolName] + (outside ? "（项目文件夹外）" : "");',
   '    const ok = await ctx.ui.confirm(label, detail.slice(0, 800));',
   '    if (!ok) return { block: true, reason: "用户在 Fingo Code 中拒绝了这次操作" };',
   '  });',
@@ -69,7 +83,7 @@ function startPi() {
   // Requires Electron >=39 (bundles Node 22.22); Electron 33 bundled Node 20.18 and crashed.
   pi = spawn(process.execPath, args, {
     cwd: c.cwd && fs.existsSync(c.cwd) ? c.cwd : app.getPath('home'),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PI_OFFLINE: '1', FINGO_PERMISSION: c.permissionMode === 'auto' ? 'auto' : 'ask' },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', PI_OFFLINE: '1', FINGO_PERMISSION: c.permissionMode, FINGO_WORKSPACE: c.cwd && fs.existsSync(c.cwd) ? c.cwd : app.getPath('home') },
     windowsHide: true,
   });
   buf = '';
@@ -282,6 +296,8 @@ app.whenReady().then(() => {
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       const view = process.env.FINGO_SCREENSHOT_VIEW || (process.env.FINGO_SCREENSHOT_PLUGINS ? 'plugins' : 'chat');
       if (view === 'plugins') { await win.webContents.executeJavaScript("document.getElementById('openPlugins').click()"); await new Promise(r => setTimeout(r, 1200)); }
+      else if (view === 'theme') { await win.webContents.executeJavaScript("document.getElementById('railTheme').click()"); await new Promise(r => setTimeout(r, 800)); }
+      else if (view === 'files') { await win.webContents.executeJavaScript("document.getElementById('toggleFiles').click()"); await new Promise(r => setTimeout(r, 800)); }
       else if (view === 'settings') { await win.webContents.executeJavaScript("document.getElementById('openSettings').click()"); await new Promise(r => setTimeout(r, 800)); }
       else if (view === 'chat-demo') {
         await win.webContents.executeJavaScript(`(function(){

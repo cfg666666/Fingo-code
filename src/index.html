@@ -1,21 +1,21 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"><title>Fingo Code</title>
 <style>
-:root{--bg:#171412;--rail:#080707;--side:#0d0b0a;--panel:#1e1a17;--panel2:#28221d;--composer:#211d19;--text:#f4f0e8;--muted:#a89f92;--faint:#71685c;--accent:#cda45e;--on-accent:#221806;--danger:#d97762;--green:#93a98b;--line:rgba(244,240,232,.08)}
+:root{--bg:#161311;--rail:#100e0c;--side:#12100e;--panel:#1c1916;--panel2:#26211c;--composer:#1f1b17;--text:#f4f0e8;--muted:#a89f92;--faint:#71685c;--accent:#cda45e;--on-accent:#221806;--danger:#d97762;--green:#93a98b;--line:rgba(244,240,232,.08)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
+body{background:radial-gradient(900px 600px at 18% -10%,rgba(205,164,94,.10),transparent 60%),radial-gradient(800px 600px at 105% 110%,rgba(205,164,94,.06),transparent 60%),var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-weight:400;height:100vh;overflow:hidden;font-size:15px}
 ::selection{background:rgba(205,164,94,.28)}
 button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text)}
 svg{display:block}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#332c25;border-radius:99px}::-webkit-scrollbar-track{background:transparent}
 #app{display:flex;height:100vh}
 /* ---- left icon rail ---- */
-#rail{width:52px;flex:none;background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+#rail{width:52px;flex:none;background:color-mix(in srgb,var(--rail) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(255,255,255,.03);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
 .rail-btn{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .rail-btn:hover{color:var(--text);background:var(--panel)}
 .rail-btn.active{color:var(--text);background:var(--panel2)}
 #rail .grow{flex:1}
 /* ---- sidebar ---- */
-aside#side{width:264px;flex:none;background:var(--side);display:flex;flex-direction:column;min-height:0;padding:16px 12px 12px}
+aside#side{width:264px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-right:1px solid var(--line);box-shadow:inset -1px 0 0 rgba(255,255,255,.03);display:flex;flex-direction:column;min-height:0;padding:16px 12px 12px}
 aside#side.hidden{display:none}
 .side-head{display:flex;align-items:center;gap:6px;padding:2px 8px 14px;position:relative}
 #appMenu{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:600;letter-spacing:-.2px;padding:4px 6px;border-radius:8px}
@@ -53,7 +53,7 @@ aside#side.hidden{display:none}
 .side-foot button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 10px;border-radius:10px;font-size:14px;color:var(--muted)}
 .side-foot button:hover{background:var(--panel);color:var(--text)}
 /* ---- main ---- */
-main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+main{flex:1;display:flex;flex-direction:column;min-width:0;background:transparent}
 #mainHead{height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px}
 #mainHead .grow{flex:1}
 #status{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--faint)}
@@ -97,7 +97,7 @@ details.tool .body{margin-top:12px}
 details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow:auto;font-family:Consolas,monospace;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:360px}
 .diff-add{color:var(--green)}.diff-del{color:var(--danger)}.diff-ctx{color:var(--faint)}
 /* approval */
-#approval{max-width:780px;margin:0 auto 12px;width:calc(100% - 48px);background:var(--panel2);border-radius:20px;padding:20px 24px;display:none}
+#approval{max-width:780px;margin:0 auto 12px;width:calc(100% - 48px);background:color-mix(in srgb,var(--panel2) 78%,transparent);backdrop-filter:blur(22px) saturate(150%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);border-radius:20px;padding:20px 24px;display:none}
 #approval.show{display:block}
 #approval h3{font-size:16px;font-weight:600;margin-bottom:8px}
 #approval pre{font-family:Consolas,monospace;font-size:13px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;margin-bottom:16px}
@@ -119,7 +119,7 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 #folderBtn{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);padding:4px 6px;border-radius:8px;max-width:340px}
 #folderBtn:hover{color:var(--text);background:var(--panel)}
 #folderBtn .fname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.box{background:var(--composer);border:1px solid var(--line);border-radius:26px;padding:18px 18px 12px;box-shadow:0 16px 40px rgba(0,0,0,.35)}
+.box{background:color-mix(in srgb,var(--composer) 72%,transparent);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:26px;padding:18px 18px 12px;box-shadow:0 16px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.07)}
 .box:focus-within{border-color:rgba(205,164,94,.35)}
 #input{width:100%;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:16px;resize:none;max-height:160px;line-height:1.5;padding:0 4px}
 #input::placeholder{color:var(--faint)}
@@ -140,7 +140,7 @@ select.ctl option{background:var(--panel2);color:var(--text)}
 #setupHint.show{display:block}
 #setupHint button{color:var(--accent);font-size:13px}
 /* ---- file panel (right, toggle) ---- */
-#filePanel{width:280px;flex:none;background:var(--side);display:none;flex-direction:column;min-height:0;padding:16px 12px}
+#filePanel{width:280px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-left:1px solid var(--line);box-shadow:inset 1px 0 0 rgba(255,255,255,.03);display:none;flex-direction:column;min-height:0;padding:16px 12px}
 #filePanel.show{display:flex}
 #tree{flex:1;overflow:auto;font-size:13.5px;padding-bottom:12px}
 .node{padding:5px 10px;border-radius:8px;white-space:nowrap;cursor:pointer;color:var(--muted)}
@@ -149,7 +149,7 @@ select.ctl option{background:var(--panel2);color:var(--text)}
 .kids{margin-left:14px}
 .kids.closed{display:none}
 /* dialogs */
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:24px;width:min(560px,92vw);padding:36px;margin:auto}
+dialog{background:color-mix(in srgb,var(--panel) 82%,transparent);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 24px 60px rgba(0,0,0,.45);color:var(--text);border:1px solid var(--line);border-radius:24px;width:min(560px,92vw);padding:36px;margin:auto}
 dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(8px)}
 dialog h2{font-size:32px;font-weight:600;letter-spacing:-.5px;margin-bottom:8px}
 dialog .sub{color:var(--muted);font-size:14px;line-height:1.6;margin-bottom:8px}
@@ -175,6 +175,13 @@ dialog .row{display:flex;gap:10px;margin-top:28px}
 .plug button.del:hover{color:var(--danger)}
 #plugOut{font-family:Consolas,monospace;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;max-height:120px;overflow:auto;margin-top:14px}
 #viewDlg{width:min(760px,94vw)}
+.preset-row{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px}
+.preset{width:64px;height:64px;border-radius:16px;border:2px solid transparent;cursor:pointer;position:relative;overflow:hidden}
+.preset.sel{border-color:var(--accent)}
+.preset span{position:absolute;left:0;right:0;bottom:0;font-size:11px;text-align:center;padding:3px 0;background:rgba(0,0,0,.45);color:#fff}
+.color-row{display:flex;gap:14px;align-items:center;margin-top:8px}
+.color-row label{margin:0;flex:1}
+input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;background:var(--side);border:1px solid var(--line);cursor:pointer}
 #viewBody{max-height:64vh;overflow:auto;line-height:1.65;font-size:15px}
 #viewBody pre{font-family:Consolas,monospace;font-size:13px;white-space:pre-wrap;word-break:break-all}
 </style></head><body>
@@ -190,8 +197,8 @@ dialog .row{display:flex;gap:10px;margin-top:28px}
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4M6 7h12v4a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></svg>
     </button>
     <div class="grow"></div>
-    <button class="rail-btn" id="railSettings" title="设置 Ctrl+,">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+    <button class="rail-btn" id="railTheme" title="主题">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor" stroke="none"/><path d="M12 21a2.5 2.5 0 0 1 0-5h2a4 4 0 0 0 4-4"/></svg>
     </button>
   </nav>
 
@@ -271,7 +278,7 @@ dialog .row{display:flex;gap:10px;margin-top:28px}
             <button id="plusBtn" title="命令（/）">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
-            <button class="ctl" id="permPill" title="权限模式：改文件/跑命令前是否先问你"><b id="permLabel">请求批准</b></button>
+            <button class="ctl" id="permPill" title="权限模式（点击切换）：请求批准 / 项目内自动 / 完全权限"><b id="permLabel">请求批准</b></button>
             <button class="ctl" id="regen" title="重新生成上一条">重新生成</button>
             <div class="grow"></div>
             <select class="ctl" id="modelPick" title="模型"></select>
@@ -302,8 +309,17 @@ dialog .row{display:flex;gap:10px;margin-top:28px}
   <label>API KEY</label><input id="apiKey" type="password">
   <label>模型 ID</label><input id="model">
   <label>权限模式</label>
-  <select id="permSel"><option value="ask">询问 — 改文件/跑命令前先问我</option><option value="auto">自动 — 直接执行</option></select>
+  <select id="permSel"><option value="ask">请求批准 — 改文件/跑命令前先问我</option><option value="workspace">项目内自动 — 仅项目文件夹内可改动，文件夹外和命令先问我</option><option value="full">完全权限 — 直接执行，什么都不问</option></select>
   <div class="row"><button class="btn-accent" id="saveCfg">保存</button><button class="btn-ghost" id="cancelCfg">取消</button></div>
+</dialog>
+<dialog id="themeDlg">
+  <h2>主题</h2>
+  <p class="sub">选预设或自己调颜色，立即生效，自动保存。</p>
+  <label>预设</label>
+  <div class="preset-row" id="presetRow"></div>
+  <div class="color-row"><label>强调色</label><input type="color" id="accentPick"></div>
+  <div class="color-row"><label>背景色</label><input type="color" id="bgPick"></div>
+  <div class="row"><button class="btn-accent" id="themeDone">完成</button><button class="btn-ghost" id="themeReset">恢复默认</button></div>
 </dialog>
 <dialog id="plugDlg">
   <h2>插件</h2>

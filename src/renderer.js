@@ -125,6 +125,66 @@ async function refreshStats() {
   const s = await window.fingo.command({ type: 'get_state' });
   if (s && s.success && s.data) { currentSession = s.data.sessionFile || currentSession; markActiveSession(); }
 }
+const PERM_MODES = [
+  { id: 'ask', label: '请求批准', desc: '改文件/跑命令前先问你' },
+  { id: 'workspace', label: '项目内自动', desc: '仅项目文件夹内可改动，文件夹外和命令先问你' },
+  { id: 'full', label: '完全权限', desc: '直接执行，什么都不问' },
+];
+const permMode = () => PERM_MODES.find(m => m.id === cfg.permissionMode) || PERM_MODES[0];
+
+/* ---------- theme ---------- */
+const THEME_PRESETS = [
+  { name: '暖黑黄铜', accent: '#cda45e', bg: '#171412' },
+  { name: '纯黑银', accent: '#d8d8dc', bg: '#0a0a0b' },
+  { name: '墨绿', accent: '#8fbf9f', bg: '#101613' },
+  { name: '深海蓝', accent: '#7aa7d9', bg: '#0e141d' },
+  { name: '酒红', accent: '#d98a7a', bg: '#1a1113' },
+  { name: '米白', accent: '#a8742c', bg: '#f2ede3' },
+];
+function shade(hex, f) { // f<1 darker, >1 lighter
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1)))));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function applyTheme(t) {
+  const root = document.documentElement.style;
+  if (!t) { root.cssText = ''; return; }
+  const light = parseInt(t.bg.slice(1), 16) > 0x888888;
+  root.setProperty('--bg', t.bg);
+  root.setProperty('--accent', t.accent);
+  root.setProperty('--rail', shade(t.bg, light ? 0.94 : 0.78));
+  root.setProperty('--side', shade(t.bg, light ? 0.97 : 0.87));
+  root.setProperty('--panel', shade(t.bg, light ? 0.94 : 1.18));
+  root.setProperty('--panel2', shade(t.bg, light ? 0.9 : 1.38));
+  root.setProperty('--composer', shade(t.bg, light ? 0.97 : 1.26));
+  root.setProperty('--text', light ? '#221d16' : '#f4f0e8');
+  root.setProperty('--muted', light ? '#6b6152' : '#a89f92');
+  root.setProperty('--faint', light ? '#9a8f7c' : '#71685c');
+  root.setProperty('--on-accent', light ? '#fff8ec' : '#221806');
+  root.setProperty('--line', light ? 'rgba(34,29,22,.12)' : 'rgba(244,240,232,.08)');
+}
+async function setTheme(t) {
+  cfg.theme = t; applyTheme(t); markPreset();
+  await window.fingo.saveCfg({ theme: t }, false);
+}
+function markPreset() {
+  const cur = cfg.theme || THEME_PRESETS[0];
+  document.querySelectorAll('.preset').forEach((el, i) => el.classList.toggle('sel', THEME_PRESETS[i].accent === cur.accent && THEME_PRESETS[i].bg === cur.bg));
+  $('accentPick').value = cur.accent; $('bgPick').value = cur.bg;
+}
+function openTheme() {
+  const row = $('presetRow'); row.innerHTML = '';
+  THEME_PRESETS.forEach(p => {
+    const d = document.createElement('div');
+    d.className = 'preset'; d.title = p.name;
+    d.style.background = 'linear-gradient(135deg,' + p.bg + ' 55%,' + p.accent + ' 55%)';
+    d.innerHTML = '<span>' + p.name + '</span>';
+    d.onclick = () => setTheme({ accent: p.accent, bg: p.bg });
+    row.appendChild(d);
+  });
+  markPreset();
+  $('themeDlg').showModal();
+}
 function applyCfgToUi() {
   const projName = cfg.cwd ? cfg.cwd.split(/[\\/]/).pop() : '';
   $('folderName').textContent = projName || '选择项目';
@@ -134,7 +194,7 @@ function applyCfgToUi() {
   $('setupHint').classList.toggle('show', !cfg.baseUrl);
   $('stCwd').textContent = cfg.cwd || '未选项目';
   $('stModel').textContent = shortModel(cfg.model);
-  $('permLabel').textContent = cfg.permissionMode === 'auto' ? '自动批准' : '请求批准';
+  $('permLabel').textContent = permMode().label; applyTheme(cfg.theme);
   $('thinkPick').value = cfg.thinkingLevel || 'medium';
   $('side').classList.toggle('hidden', cfg.sidebar === false);
   const pick = $('modelPick'); pick.innerHTML = '';
@@ -357,11 +417,12 @@ $('thinkPick').onchange = async e => {
   await window.fingo.command({ type: 'set_thinking_level', level: cfg.thinkingLevel });
 };
 $('permPill').onclick = async () => {
-  cfg.permissionMode = cfg.permissionMode === 'auto' ? 'ask' : 'auto';
+  const i = PERM_MODES.findIndex(m => m.id === cfg.permissionMode);
+  cfg.permissionMode = PERM_MODES[(i + 1) % PERM_MODES.length].id;
   applyCfgToUi();
   await window.fingo.saveCfg({ permissionMode: cfg.permissionMode }, true);
   await loadCurrentMessages(); refreshStats();
-  addSys(cfg.permissionMode === 'auto' ? '权限：自动（直接执行，不再询问）' : '权限：询问（改文件/跑命令前先问你）');
+  addSys('权限：' + permMode().label + '（' + permMode().desc + '）');
 };
 $('newChat').onclick = newChat;
 $('railHome').onclick = newChat;
@@ -369,7 +430,11 @@ $('sideProject').onclick = chooseFolder;
 $('plusBtn').onclick = () => { if (!input.value.startsWith('/')) input.value = '/' + input.value; input.focus(); renderSlash(); };
 $('setupHintBtn').onclick = openSettings;
 $('railPlugins').onclick = () => $('openPlugins').click();
-$('railSettings').onclick = openSettings;
+$('railTheme').onclick = openTheme;
+$('themeDone').onclick = () => $('themeDlg').close();
+$('themeReset').onclick = () => setTheme(null);
+$('accentPick').oninput = e => setTheme({ accent: e.target.value, bg: (cfg.theme || THEME_PRESETS[0]).bg });
+$('bgPick').oninput = e => setTheme({ accent: (cfg.theme || THEME_PRESETS[0]).accent, bg: e.target.value });
 $('toggleFiles').onclick = () => { const fp = $('filePanel'); fp.classList.toggle('show'); $('toggleFiles').classList.toggle('active', fp.classList.contains('show')); if (fp.classList.contains('show')) refreshTree(); };
 $('appMenu').onclick = e => { e.stopPropagation(); $('appDrop').classList.toggle('show'); };
 document.addEventListener('click', e => { if (!e.target.closest('#appDrop')) $('appDrop').classList.remove('show'); });

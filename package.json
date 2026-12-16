@@ -11,12 +11,12 @@
       "signAndEditExecutable": false
     },
     "asarUnpack": [
-      "node_modules/@earendil-works/**",
-      "node_modules/quickjs-wasi/**"
+      "node_modules/**"
     ]
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.10.0"
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "jiti": "2.7.0"
   },
   "description": "Fingo Code — Pi 内核桌面编程工具",
   "devDependencies": {
@@ -31,5 +31,5 @@
     "dist:win": "electron-builder --win zip",
     "start": "electron ."
   },
-  "version": "0.2.1"
+  "version": "0.2.3"
 }
