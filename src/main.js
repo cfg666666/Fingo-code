@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, clipboard } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { createCfProxy } = require('./cf-proxy');
 
 let win, pi = null, buf = '', seq = 0;
 const pending = new Map();
@@ -45,7 +46,20 @@ const PERMISSION_EXT = [
   '',
 ].join('\n');
 
-function writePiConfig(c) {
+// Cloudflare requests go through a local proxy that rewrites array content
+// to string content for models that reject arrays (qwen2.5-coder; see
+// cf-proxy.js). Other models pass through untouched.
+let cfProxy = null, cfProxyPort = 0, cfTarget = '';
+async function ensureCfProxy(baseUrl) {
+  cfTarget = baseUrl.replace(/\/$/, '');
+  if (!cfProxy) {
+    cfProxy = createCfProxy(() => cfTarget);
+    cfProxyPort = await cfProxy.listen();
+  }
+  return cfProxyPort;
+}
+
+function writePiConfig(c, proxyPort) {
   fs.mkdirSync(path.join(agentDir(), 'extensions'), { recursive: true });
   fs.mkdirSync(sessionsDir(), { recursive: true });
   let settings = {}; try { settings = JSON.parse(fs.readFileSync(path.join(agentDir(), 'settings.json'), 'utf8')); } catch {}
@@ -66,14 +80,21 @@ function writePiConfig(c) {
     let host = ''; try { host = new URL(c.baseUrl).hostname; } catch {}
     if (host === 'api.cloudflare.com') {
       provider.compat = { supportsStore: false, supportsStrictMode: true, supportsLongCacheRetention: false, sendSessionAffinityHeaders: true, requiresNonNullAssistantContent: true };
+      if (proxyPort) provider.baseUrl = 'http://127.0.0.1:' + proxyPort + '/v1';
     }
     fs.writeFileSync(path.join(agentDir(), 'models.json'), JSON.stringify({ providers: { 'fingo-custom': provider } }, null, 2));
   }
 }
 function send(obj) { if (win && !win.isDestroyed()) win.webContents.send('pi-event', obj); }
-function startPi() {
+async function startPi() {
   stopPi();
-  const c = loadCfg(); writePiConfig(c);
+  const c = loadCfg();
+  let proxyPort = 0;
+  let host = ''; try { host = new URL(c.baseUrl).hostname; } catch {}
+  if (host === 'api.cloudflare.com') {
+    try { proxyPort = await ensureCfProxy(c.baseUrl); } catch { proxyPort = 0; /* fall back to direct */ }
+  }
+  writePiConfig(c, proxyPort);
   const cli = path.join(__dirname, '..', 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle', 'cli.js').replace('app.asar', 'app.asar.unpacked');
   const args = [cli, '--mode', 'rpc', '--offline', '--agent-dir', agentDir(), '--session-dir', sessionsDir()];
   if (c.lastSession && fs.existsSync(c.lastSession)) args.push('--session', c.lastSession);
@@ -108,9 +129,9 @@ function startPi() {
 }
 function stopPi() { if (pi) { try { pi.stdin.end(); pi.kill(); } catch {} pi = null; } }
 const ALLOWED = new Set(['prompt', 'steer', 'follow_up', 'abort', 'clear_queue', 'new_session', 'switch_session', 'get_state', 'get_messages', 'get_session_stats', 'get_available_models', 'set_model', 'set_thinking_level', 'compact', 'get_commands', 'set_session_name']);
-function command(cmd) {
-  if (!ALLOWED.has(cmd.type)) return Promise.resolve({ success: false, error: '不允许的命令: ' + cmd.type });
-  if (!pi) startPi();
+async function command(cmd) {
+  if (!ALLOWED.has(cmd.type)) return { success: false, error: '不允许的命令: ' + cmd.type };
+  if (!pi) await startPi();
   const id = 'req-' + (++seq);
   return new Promise(resolve => {
     pending.set(id, resolve);
@@ -326,7 +347,7 @@ ipcMain.handle('cfg:save', (_e, c, restart) => { saveCfg({ ...loadCfg(), ...c })
 ipcMain.handle('folder:choose', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
   if (r.canceled) return null;
-  const c = loadCfg(); c.cwd = r.filePaths[0]; c.lastSession = ''; saveCfg(c); startPi(); return c.cwd;
+  const c = loadCfg(); c.cwd = r.filePaths[0]; c.lastSession = ''; saveCfg(c); await startPi(); return c.cwd;
 });
 ipcMain.handle('pi:start', () => startPi());
 ipcMain.handle('pi:command', (_e, cmd) => command(cmd));
@@ -341,14 +362,14 @@ ipcMain.handle('sessions:delete', (_e, p) => {
 ipcMain.handle('fs:tree', () => { const c = loadCfg(); return c.cwd && fs.existsSync(c.cwd) ? fileTree(c.cwd) : []; });
 ipcMain.handle('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); return true; });
 ipcMain.handle('plugins:list', () => listPlugins());
-ipcMain.handle('plugins:toggle', (_e, item) => { const r = togglePlugin(item); if (r.ok) startPi(); return r; });
-ipcMain.handle('plugins:delete', (_e, item) => { const r = deletePlugin(item); if (r.ok) startPi(); return r; });
+ipcMain.handle('plugins:toggle', async (_e, item) => { const r = togglePlugin(item); if (r.ok) await startPi(); return r; });
+ipcMain.handle('plugins:delete', async (_e, item) => { const r = deletePlugin(item); if (r.ok) await startPi(); return r; });
 ipcMain.handle('plugins:view', (_e, item) => viewPlugin(item));
-ipcMain.handle('plugins:install-local', async () => { const r = await installLocal(); if (r && r.ok) startPi(); return r; });
+ipcMain.handle('plugins:install-local', async () => { const r = await installLocal(); if (r && r.ok) await startPi(); return r; });
 ipcMain.handle('plugins:install-source', async (_e, source) => {
   const s = String(source || '').trim();
   if (!/^(npm:|git:|https:\/\/)/.test(s)) return { ok: false, output: '格式：npm:包名 / git:github.com/用户/仓库 / https://github.com/用户/仓库' };
   const r = await piCli(['install', s]);
-  if (r.ok) startPi();
+  if (r.ok) await startPi();
   return r;
 });

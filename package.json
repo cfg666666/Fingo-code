@@ -27,9 +27,9 @@
   "main": "src/main.js",
   "name": "fingo-code",
   "scripts": {
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node test/rpc-smoke.js",
+    "check": "node --check src/main.js && node --check src/cf-proxy.js && node --check src/preload.js && node --check src/renderer.js && node test/rpc-smoke.js",
     "dist:win": "electron-builder --win zip",
     "start": "electron ."
   },
-  "version": "0.2.3"
+  "version": "0.2.4"
 }
