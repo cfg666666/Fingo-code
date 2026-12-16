@@ -66,4 +66,29 @@ function isPathInDir(filePath, dir) {
   return path.dirname(path.resolve(filePath)) === path.resolve(dir);
 }
 
-module.exports = { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir, MAX_HEADER_SCAN_BYTES };
+// Windows paths are case-insensitive and may mix separators; session
+// paths round-trip through Pi/config/UI, so compare normalized.
+function samePath(a, b, platform) {
+  if (!a || !b) return false;
+  const plat = platform || process.platform;
+  const resolve = plat === 'win32' ? path.win32.resolve : path.resolve;
+  let x = resolve(String(a)), y = resolve(String(b));
+  if (plat === 'win32') { x = x.toLowerCase(); y = y.toLowerCase(); }
+  return x === y;
+}
+
+// Decide what deleting `target` must do. Deleting the session Pi is
+// currently appending to is the dangerous case: Pi keeps it in memory
+// and the next message would recreate the file with message entries but
+// no header — a corrupt session. So a current-session delete must move
+// Pi to a new session BEFORE unlinking, and lastSession must be cleared
+// so nothing tries to resume/load the deleted file. When Pi's current
+// file is unknown (get_state failed) but target is lastSession, assume
+// it is current — lastSession tracks the live session.
+function planSessionDelete({ target, lastSession, currentSession }) {
+  const wasLast = samePath(target, lastSession);
+  const wasCurrent = samePath(target, currentSession) || (!currentSession && wasLast);
+  return { wasLast, wasCurrent, clearLast: wasLast || wasCurrent, needsNewSession: wasCurrent };
+}
+
+module.exports = { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete, MAX_HEADER_SCAN_BYTES };

@@ -135,7 +135,7 @@ async function refreshStats() {
     $('stCtx').textContent = cu && cu.percent != null ? '上下文 ' + Math.round(cu.percent) + '%' : '';
   }
   const s = await window.fingo.command({ type: 'get_state' });
-  if (s && s.success && s.data) { currentSession = s.data.sessionFile || currentSession; markActiveSession(); }
+  if (s && s.success && s.data && 'sessionFile' in s.data) { currentSession = s.data.sessionFile || ''; markActiveSession(); }
 }
 const PERM_MODES = [
   { id: 'ask', label: '请求批准', desc: '改文件/跑命令前先问你' },
@@ -262,7 +262,20 @@ async function refreshSessions() {
     d.title = s.cwd || '';
     d.innerHTML = `<span class="t">${esc(s.title)}</span><button class="x" title="删除会话">✕</button>`;
     d.onclick = () => switchSession(s.path);
-    d.querySelector('.x').onclick = async e => { e.stopPropagation(); await window.fingo.deleteSession(s.path); refreshSessions(); };
+    d.querySelector('.x').onclick = async e => {
+      e.stopPropagation();
+      const wasCurrent = s.path === currentSession;
+      if (busy && wasCurrent) { addSys('正在生成，先停止再删除当前对话', 'err'); return; }
+      const r = await window.fingo.deleteSession(s.path);
+      if (!r || r.ok === false) { addSys((r && r.error) || '删除会话失败', 'err'); refreshSessions(); return; }
+      if (wasCurrent || r.wasCurrent) {
+        // Deleted the live session: main already moved Pi to a new one.
+        // Clear the view; never reload messages from the deleted file.
+        currentSession = ''; col.innerHTML = ''; toolCards.clear(); showHero();
+        await refreshStats();
+      }
+      refreshSessions();
+    };
     box.appendChild(d);
   }
 }

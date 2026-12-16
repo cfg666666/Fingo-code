@@ -3,9 +3,11 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { createCfProxy } = require('./cf-proxy');
-const { isValidSessionFile, quarantineSessionFile, isPathInDir } = require('./sessions');
+const { isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete } = require('./sessions');
 
 let win, pi = null, buf = '', seq = 0;
+const deletedSessions = new Set(); // paths deleted this run: never resume/re-save them
+const forgetDeleted = p => { for (const d of [...deletedSessions]) if (samePath(d, p)) deletedSessions.delete(d); };
 const pending = new Map();
 const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
 const agentDir = () => path.join(app.getPath('userData'), 'pi-agent');
@@ -98,10 +100,10 @@ async function startPi() {
   writePiConfig(c, proxyPort);
   const cli = path.join(__dirname, '..', 'node_modules', '@earendil-works', 'pi-coding-agent', 'dist', 'bundle', 'cli.js').replace('app.asar', 'app.asar.unpacked');
   const args = [cli, '--mode', 'rpc', '--offline', '--agent-dir', agentDir(), '--session-dir', sessionsDir()];
-  if (c.lastSession && fs.existsSync(c.lastSession)) {
-    // A torn/corrupt last session makes Pi exit on --session; drop it and
-    // start fresh instead (the file is left in place, just not resumed).
-    if (isValidSessionFile(c.lastSession)) args.push('--session', c.lastSession);
+  if (c.lastSession) {
+    // A deleted/torn/corrupt last session must never be handed to Pi
+    // (--session on it errors); drop it and start fresh instead.
+    if (!deletedSessions.has(c.lastSession) && isValidSessionFile(c.lastSession)) args.push('--session', c.lastSession);
     else { const cfg = loadCfg(); cfg.lastSession = ''; saveCfg(cfg); }
   }
   if (c.baseUrl && c.model) args.push('--provider', 'fingo-custom', '--model', c.model);
@@ -123,7 +125,9 @@ async function startPi() {
       let rec; try { rec = JSON.parse(line); } catch { send({ type: 'stderr', text: line }); continue; }
       if (rec.type === 'response' && rec.id && pending.has(rec.id)) { pending.get(rec.id)(rec); pending.delete(rec.id); }
       if (rec.type === 'response' && rec.command === 'get_state' && rec.data && rec.data.sessionFile) {
-        const cfg = loadCfg(); if (cfg.lastSession !== rec.data.sessionFile) { cfg.lastSession = rec.data.sessionFile; saveCfg(cfg); }
+        if (!deletedSessions.has(rec.data.sessionFile)) {
+          const cfg = loadCfg(); if (cfg.lastSession !== rec.data.sessionFile) { cfg.lastSession = rec.data.sessionFile; saveCfg(cfg); }
+        }
       }
       send(rec);
     }
@@ -153,7 +157,7 @@ async function command(cmd) {
       // a valid pi session". Quarantine the bad file (renamed, not
       // deleted) and gracefully start a new session instead.
       const moved = isPathInDir(target, sessionsDir()) ? quarantineSessionFile(target) : null;
-      const cfg = loadCfg(); if (cfg.lastSession === target) { cfg.lastSession = ''; saveCfg(cfg); }
+      const cfg = loadCfg(); if (samePath(cfg.lastSession, target)) { cfg.lastSession = ''; saveCfg(cfg); }
       const r = await sendCommand({ type: 'new_session' });
       if (r && r.success) {
         r.data = { ...(r.data || {}), recoveredFromCorruptSession: true,
@@ -162,6 +166,7 @@ async function command(cmd) {
       return r;
     }
   }
+  if (cmd.type === 'switch_session') forgetDeleted(cmd.sessionPath || '');
   return sendCommand(cmd);
 }
 
@@ -387,11 +392,29 @@ ipcMain.handle('pi:start', () => startPi());
 ipcMain.handle('pi:command', (_e, cmd) => command(cmd));
 ipcMain.handle('pi:ui-response', (_e, resp) => { if (pi) { try { pi.stdin.write(JSON.stringify({ type: 'extension_ui_response', ...resp }) + '\n'); } catch {} } return true; });
 ipcMain.handle('sessions:list', () => listSessions());
-ipcMain.handle('sessions:delete', (_e, p) => {
-  if (path.dirname(p) !== sessionsDir()) return false;
-  try { fs.unlinkSync(p); } catch { return false; }
-  const c = loadCfg(); if (c.lastSession === p) { c.lastSession = ''; saveCfg(c); }
-  return true;
+ipcMain.handle('sessions:delete', async (_e, p) => {
+  if (!isPathInDir(p, sessionsDir())) return { ok: false, error: '会话路径不在会话目录内' };
+  // Find out whether Pi is currently appending to this file. Deleting
+  // the live session under Pi recreates it headerless (corrupt) on the
+  // next message, so move Pi to a new session first. Deleting any
+  // other session touches nothing live.
+  let currentSession = '';
+  if (pi) {
+    try { const st = await sendCommand({ type: 'get_state' }); if (st && st.success && st.data) currentSession = st.data.sessionFile || ''; } catch {}
+  }
+  const plan = planSessionDelete({ target: p, lastSession: loadCfg().lastSession, currentSession });
+  deletedSessions.add(p);
+  if (plan.clearLast) { const c = loadCfg(); c.lastSession = ''; saveCfg(c); }
+  if (plan.needsNewSession && pi) {
+    const r = await sendCommand({ type: 'new_session' });
+    if (!r || !r.success) { forgetDeleted(p); return { ok: false, wasCurrent: true, error: '无法切换到新对话，未删除当前会话' }; }
+  }
+  try { fs.unlinkSync(p); }
+  catch (e) {
+    if (e && e.code === 'ENOENT') return { ok: true, wasCurrent: plan.wasCurrent, wasLast: plan.wasLast };
+    forgetDeleted(p); return { ok: false, wasCurrent: plan.wasCurrent, error: '删除失败，文件可能被占用，请再试一次' };
+  }
+  return { ok: true, wasCurrent: plan.wasCurrent, wasLast: plan.wasLast };
 });
 ipcMain.handle('fs:tree', () => { const c = loadCfg(); return c.cwd && fs.existsSync(c.cwd) ? fileTree(c.cwd) : []; });
 ipcMain.handle('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); return true; });

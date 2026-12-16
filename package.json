@@ -31,5 +31,5 @@
     "dist:win": "electron-builder --win zip",
     "start": "electron ."
   },
-  "version": "0.2.7"
+  "version": "0.2.8"
 }

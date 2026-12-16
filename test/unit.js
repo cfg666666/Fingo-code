@@ -5,7 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir } = require('../src/sessions');
+const { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete } = require('../src/sessions');
 const { createCfProxy, isTransientError } = require('../src/cf-proxy');
 
 async function main() {
@@ -34,6 +34,19 @@ async function main() {
   assert.strictEqual(fs.existsSync(bad), false);
   assert.strictEqual(fs.readFileSync(moved, 'utf8'), '{"type":"sess', 'bytes preserved, not deleted');
   assert.strictEqual(quarantineSessionFile(bad), null, 'missing file -> null');
+  // --- delete planning: other vs last vs current ---
+  const A = path.join(dir, 'a.jsonl'), B = path.join(dir, 'b.jsonl');
+  assert.deepStrictEqual(planSessionDelete({ target: B, lastSession: A, currentSession: A }),
+    { wasLast: false, wasCurrent: false, clearLast: false, needsNewSession: false }, 'delete other: touch nothing live');
+  assert.deepStrictEqual(planSessionDelete({ target: A, lastSession: A, currentSession: B }),
+    { wasLast: true, wasCurrent: false, clearLast: true, needsNewSession: false }, 'delete last (not current): clear last only');
+  assert.deepStrictEqual(planSessionDelete({ target: A, lastSession: A, currentSession: A }),
+    { wasLast: true, wasCurrent: true, clearLast: true, needsNewSession: true }, 'delete current: new session first');
+  assert.deepStrictEqual(planSessionDelete({ target: A, lastSession: A, currentSession: '' }),
+    { wasLast: true, wasCurrent: true, clearLast: true, needsNewSession: true }, 'current unknown + is last: assume current');
+  assert.strictEqual(samePath('C:\\Users\\123\\a.jsonl', 'c:/users/123/A.jsonl', 'win32'), true, 'win case/separator-insensitive');
+  assert.strictEqual(samePath(A, B), false);
+  assert.strictEqual(samePath('', A), false);
   console.log('sessions OK');
 
   // --- proxy transient classification ---
