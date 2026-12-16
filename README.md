@@ -2,6 +2,8 @@
 
 Pi 内核的桌面编程工具，暖黑 + 黄铜琥珀、Codex 式布局（窄图标栏 + 侧边栏 + 居中空状态 + 悬浮输入卡），中文界面，省 token。
 
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white) ![Electron](https://img.shields.io/badge/Electron-39-47848F?style=flat-square&logo=electron&logoColor=white) ![Pi](https://img.shields.io/badge/Pi-kernel-cda45e?style=flat-square) ![Windows](https://img.shields.io/badge/Windows-x64-0078D6?style=flat-square&logo=windows&logoColor=white) [![release](https://img.shields.io/badge/release-v0.2.2-cda45e?style=flat-square)](https://github.com/cfg666666/Fingo-code/releases/tag/v0.2.2) ![license](https://img.shields.io/badge/license-MIT-green?style=flat-square) [![CI](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml/badge.svg)](https://github.com/cfg666666/Fingo-code/actions/workflows/build.yml)
+
 ![主界面](docs/screenshots/main.svg)
 
 ![设置](docs/screenshots/settings.svg)
