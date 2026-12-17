@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"><title>Fingo Code</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; frame-src data: blob:; object-src data: blob:"><title>Fingo Code</title>
 <style>
 :root{--bg:#161311;--rail:#100e0c;--side:#12100e;--panel:#1c1916;--panel2:#26211c;--composer:#1f1b17;--text:#f4f0e8;--muted:#a89f92;--faint:#71685c;--accent:#cda45e;--on-accent:#221806;--danger:#d97762;--green:#93a98b;--line:rgba(244,240,232,.08)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -62,6 +62,8 @@ aside#side.hidden{display:none}
 .sess:hover{background:var(--panel);color:var(--text)}
 .sess.active{background:var(--panel);color:var(--text)}
 .sess .t{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess-model{flex:none;max-width:96px;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess.active .sess-model{color:var(--accent)}
 .sess .x{color:var(--faint);font-size:12px;display:none}
 .sess:hover .x{display:block}
 .sess .x:hover{color:var(--danger)}
@@ -153,7 +155,7 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 .picker-btn .picker-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .picker-btn svg{flex:none;color:var(--faint);transition:transform .18s ease}
 .picker.open .picker-btn svg{transform:rotate(180deg)}
-.picker-menu{position:absolute;right:0;bottom:calc(100% + 10px);min-width:210px;max-width:300px;padding:6px;border-radius:18px;background:color-mix(in srgb,var(--panel2) 80%,transparent);backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);border:1px solid var(--line);box-shadow:0 22px 50px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);display:none;z-index:30}
+.picker-menu{position:absolute;right:0;bottom:calc(100% + 10px);min-width:210px;max-width:300px;padding:6px;border-radius:18px;background:color-mix(in srgb,var(--panel2) 80%,transparent);background-clip:padding-box;backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);border:1px solid rgba(0,0,0,.38);box-shadow:0 22px 50px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);display:none;z-index:30}
 .picker.open .picker-menu{display:block;animation:picker-in .16s ease}
 @keyframes picker-in{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
 .picker-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;border-radius:12px;font-size:13.5px;color:var(--muted);white-space:nowrap}
@@ -165,7 +167,7 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 /* ---- model selector: premium grouped glass panel ---- */
 #modelPick .picker-btn{font-size:13.5px;color:var(--text);background:color-mix(in srgb,var(--panel) 55%,transparent);box-shadow:inset 0 0 0 1px var(--line);padding:7px 12px 7px 14px}
 #modelPick .picker-btn:hover,#modelPick.open .picker-btn{background:color-mix(in srgb,var(--panel2) 72%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
-.model-menu{width:min(360px,calc(100vw - 48px));max-width:none;padding:0;overflow:hidden;border-radius:20px;background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 28px 64px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.09)}
+.model-menu{width:min(360px,calc(100vw - 48px));max-width:none;padding:0;overflow:hidden;border-radius:20px;background:linear-gradient(180deg,var(--panel2),var(--panel));background-clip:padding-box;border:1px solid rgba(0,0,0,.42);box-shadow:0 28px 64px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.09)}
 .model-search{display:flex;align-items:center;gap:9px;margin:10px 10px 4px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--side) 72%,transparent);box-shadow:inset 0 0 0 1px var(--line);color:var(--faint)}
 .model-search:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 50%,transparent);color:var(--accent)}
 .model-search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:14px}
@@ -178,8 +180,6 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 .model-row:hover,.model-row.kb{background:color-mix(in srgb,var(--panel2) 82%,transparent);color:var(--text)}
 .model-row.sel{background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--text)}
 .model-row.sel:hover,.model-row.sel.kb{background:color-mix(in srgb,var(--accent) 19%,transparent)}
-.model-ico{width:34px;height:34px;flex:none;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:650;color:var(--accent);background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 24%,transparent),color-mix(in srgb,var(--accent) 7%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 32%,transparent),inset 0 1px 0 rgba(255,255,255,.10)}
-.model-row.sel .model-ico{color:var(--on-accent);background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px color-mix(in srgb,var(--accent) 30%,transparent)}
 .model-meta{flex:1;min-width:0}
 .model-name{font-size:14.5px;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
 .model-desc{display:block;font-size:12px;color:var(--faint);line-height:1.45;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Consolas,"Cascadia Mono",monospace}
@@ -196,6 +196,41 @@ details.tool pre{background:var(--side);border-radius:12px;padding:14px;overflow
 #setupHint{display:none;text-align:center;margin-top:12px;font-size:13px;color:var(--faint)}
 #setupHint.show{display:block}
 #setupHint button{color:var(--accent);font-size:13px}
+/* ---- attachments + output files + permission popup ---- */
+#attachRow{display:none;flex-wrap:wrap;gap:8px;padding:0 2px 12px}
+#attachRow.show{display:flex}
+.attach-chip{display:flex;align-items:center;gap:9px;max-width:240px;padding:6px 8px 6px 6px;border-radius:14px;background:color-mix(in srgb,var(--panel2) 82%,transparent);border:1px solid rgba(0,0,0,.35);background-clip:padding-box;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.attach-chip img{width:36px;height:36px;object-fit:cover;border-radius:9px;flex:none}
+.attach-ico{width:36px;height:36px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);font-size:10px;font-weight:700;letter-spacing:.4px}
+.attach-meta{min-width:0}.attach-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attach-size{font-size:11.5px;color:var(--faint);margin-top:1px}
+.attach-x{flex:none;width:22px;height:22px;border-radius:99px;color:var(--faint);font-size:12px}
+.attach-x:hover{color:var(--danger);background:var(--panel)}
+.box.drag{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent),0 16px 40px rgba(0,0,0,.35)}
+.msg-attach{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.msg-attach img{max-width:220px;max-height:180px;border-radius:14px;object-fit:cover}
+.msg-attach .attach-chip{background:color-mix(in srgb,var(--panel) 72%,transparent)}
+.output-card{margin-top:12px;border-radius:18px;background:linear-gradient(180deg,var(--panel2),var(--panel));background-clip:padding-box;border:1px solid rgba(0,0,0,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);overflow:hidden}
+.output-head{display:flex;align-items:center;gap:12px;padding:13px 16px}
+.output-ico{width:40px;height:40px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);font-size:10.5px;font-weight:700}
+.output-meta{flex:1;min-width:0}.output-name{font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.output-sub{font-size:12px;color:var(--faint);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.output-actions{display:flex;gap:6px;flex:none}
+.output-actions button{font-size:12.5px;padding:7px 13px;border-radius:980px;background:var(--side);color:var(--muted)}
+.output-actions button:hover{color:var(--accent)}
+.output-preview{display:none;border-top:1px solid rgba(0,0,0,.3);background:var(--side);max-height:460px;overflow:auto}
+.output-preview.show{display:block}
+.output-preview img{display:block;max-width:100%;margin:0 auto}
+.output-preview pre{padding:16px 18px;font-family:Consolas,monospace;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.output-preview iframe,.output-preview object{width:100%;height:420px;border:0;background:#fff;display:block}
+#permPick .picker-menu{left:0;right:auto;width:min(330px,calc(100vw - 48px));max-width:none;padding:8px;border-radius:20px;background:linear-gradient(180deg,var(--panel2),var(--panel))}
+.perm-pop-item{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;color:var(--muted)}
+.perm-pop-item:hover{background:color-mix(in srgb,var(--panel) 80%,transparent);color:var(--text)}
+.perm-pop-item .pm{flex:1;min-width:0}
+.perm-pop-item b{display:block;font-size:15.5px;font-weight:650;color:var(--text)}
+.perm-pop-item span.desc{display:block;font-size:13px;color:var(--muted);margin-top:3px;line-height:1.5}
+.perm-pop-item .tick{flex:none;color:#e07840;padding-top:3px;visibility:hidden}
+.perm-pop-item.sel .tick{visibility:visible}
 /* ---- file panel (right, toggle) ---- */
 #filePanel{width:280px;flex:none;background:color-mix(in srgb,var(--side) 76%,transparent);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border-left:1px solid var(--line);box-shadow:inset 1px 0 0 rgba(255,255,255,.03),-18px 0 40px rgba(0,0,0,.18);display:none;flex-direction:column;min-height:0;padding:16px 12px}
 #filePanel.show{display:flex;animation:panel-in .22s ease}
@@ -238,8 +273,6 @@ dialog .row{display:flex;gap:10px;margin-top:28px}
 .preset:hover{transform:translateY(-1px)}
 .preset.sel{box-shadow:inset 0 0 0 2px var(--accent),0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent)}
 .preset span{position:absolute;left:0;right:0;bottom:0;font-size:11px;line-height:1.5;text-align:center;padding:2px 0 3px;background:rgba(0,0,0,.48);color:#fff;pointer-events:none}
-.color-row{display:flex;gap:14px;align-items:center;margin-top:8px}
-.color-row label{margin:0;flex:1}
 input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;background:var(--side);border:1px solid var(--line);cursor:pointer}
 #viewBody{max-height:64vh;overflow:auto;line-height:1.65;font-size:15px}
 #viewBody pre{font-family:Consolas,monospace;font-size:13px;white-space:pre-wrap;word-break:break-all}
@@ -261,8 +294,7 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
 .profile .pname{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile .pmeta{font-size:12px;color:var(--faint);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .badge{font-size:11px;font-weight:600;color:var(--on-accent);background:var(--accent);padding:2px 9px;border-radius:980px;flex:none}
-.profile .use,.profile .del{font-size:12px;padding:6px 13px;border-radius:980px;background:var(--panel2);color:var(--muted);flex:none}
-.profile .use:hover{color:var(--accent)}
+.profile .del{font-size:12px;padding:6px 13px;border-radius:980px;background:var(--panel2);color:var(--muted);flex:none}
 .profile .del:hover{color:var(--danger)}
 .prof-fields{margin-top:6px}
 .perm-wrap{position:relative}
@@ -274,7 +306,7 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
 #permBtn .perm-cur span{color:var(--muted);font-size:13.5px}
 #permBtn svg{flex:none;color:var(--faint);transition:transform .18s ease}
 .perm-wrap.open #permBtn svg{transform:rotate(180deg)}
-#permMenu{position:absolute;left:0;right:0;bottom:calc(100% + 8px);padding:6px;border-radius:18px;background:color-mix(in srgb,var(--panel2) 86%,transparent);backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);border:1px solid var(--line);box-shadow:0 22px 50px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);display:none;z-index:30}
+#permMenu{position:absolute;left:0;right:0;top:calc(100% + 8px);padding:6px;border-radius:18px;background:color-mix(in srgb,var(--panel2) 86%,transparent);backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);border:1px solid var(--line);box-shadow:0 22px 50px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);display:none;z-index:30}
 .perm-wrap.open #permMenu{display:block;animation:picker-in .16s ease}
 .perm-item{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;padding:11px 13px;border-radius:12px;color:var(--muted)}
 .perm-item:hover{background:color-mix(in srgb,var(--panel) 78%,transparent);color:var(--text)}
@@ -299,7 +331,7 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
 .set-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .set-pane[hidden]{display:none}
 #profileList{margin-top:16px}
-.profile{padding:14px 16px;border-radius:18px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line)}
+.profile{padding:14px 16px;border-radius:18px;background:linear-gradient(180deg,var(--panel2),var(--panel));background-clip:padding-box;border:1px solid rgba(0,0,0,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
 .profile .dot{width:9px;height:9px;border-radius:99px;background:var(--faint);flex:none}
 .profile .dot.on{background:#7fb069;box-shadow:0 0 0 4px color-mix(in srgb,#7fb069 18%,transparent)}
 .profile .edit{font-size:12px;padding:6px 13px;border-radius:980px;background:var(--side);color:var(--muted);flex:none}
@@ -322,11 +354,33 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
 .prov-wrap.open #provBtn svg{transform:rotate(180deg)}
 #provMenu{position:absolute;left:0;right:0;top:calc(100% + 8px);padding:6px;border-radius:18px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);box-shadow:0 22px 50px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);display:none;z-index:40;max-height:320px;overflow-y:auto}
 .prov-wrap.open #provMenu{display:block;animation:picker-in .16s ease}
+
+.catalog{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+.catalog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;font-weight:650}
+.catalog-actions{display:flex;gap:8px}
+.catalog-actions button{font-size:12.5px;padding:6px 13px;border-radius:980px;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+.catalog-actions button:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.catalog-actions button:disabled{opacity:.55;cursor:wait}
+#modelCatalog{display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:300px;overflow-y:auto;padding-right:2px}
+.cat-row{display:flex;align-items:center;gap:8px;padding:8px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.cat-row.dragging{opacity:.45}
+.cat-row .grip{color:var(--faint);cursor:grab;padding:4px 2px;flex:none;user-select:none}
+.cat-row .sel-dot{width:18px;height:18px;flex:none;border-radius:99px;border:2px solid var(--faint);display:flex;align-items:center;justify-content:center}
+.cat-row .sel-dot.on{border-color:var(--accent)}
+.cat-row .sel-dot.on::after{content:'';width:9px;height:9px;border-radius:99px;background:var(--accent)}
+.cat-row input{flex:1;min-width:0;padding:9px 12px;font-size:13.5px}
+.cat-row .cat-id{font-family:Consolas,monospace}
+.cat-row .cat-del{color:var(--faint);padding:6px;flex:none}
+.cat-row .cat-del:hover{color:var(--danger)}
+.cat-empty{padding:18px;text-align:center;color:var(--faint);font-size:13px;border:1px dashed var(--line);border-radius:14px}
 @media(max-width:700px){.set-layout{grid-template-columns:1fr}.set-nav{flex-direction:row;align-items:center;padding:16px}.set-nav h2{padding:0 8px 0 0;font-size:20px}.set-nav .nav-foot{display:none}.set-main{padding:20px}}
 </style></head><body>
 <header id="titlebar">
     <button class="tb-btn" id="toggleSide" title="侧边栏 Ctrl+B" aria-label="侧边栏">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></svg>
+    </button>
+    <button class="tb-btn" id="openWorkspace" title="打开当前会话的工作区文件夹" aria-label="打开工作区文件夹">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
     </button>
     <button id="appMenu" title="Fingo Code 菜单">Fingo Code
       <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
@@ -419,13 +473,17 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
             <span class="fname" id="folderName">选择项目</span>
           </button>
         </div>
-        <div class="box">
-          <textarea id="input" rows="2" placeholder="随心输入"></textarea>
+        <div class="box" id="composerBox">
+          <div id="attachRow" aria-label="已添加的附件"></div>
+          <textarea id="input" rows="2" placeholder="随心输入，可拖入或粘贴文件、图片"></textarea>
           <div class="controls">
-            <button id="plusBtn" title="命令（/）">
+            <button id="plusBtn" title="添加附件（可多选，也可拖入或粘贴）" aria-label="添加附件">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
-            <button class="ctl" id="permPill" title="权限模式（点击切换）：请求批准 / 项目内自动 / 完全权限"><b id="permLabel">请求批准</b></button>
+            <div class="picker" id="permPick">
+              <button class="ctl" id="permPill" title="权限模式" aria-haspopup="listbox" aria-expanded="false"><b id="permLabel">工作区内修改</b></button>
+              <div class="picker-menu" id="permPopMenu" role="listbox" aria-label="权限模式"></div>
+            </div>
             <div class="grow"></div>
             <div class="picker" id="modelPick"></div>
             <div class="picker" id="thinkPick"></div>
@@ -440,7 +498,7 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
   </main>
 
   <aside id="filePanel">
-    <div class="side-sec" style="padding-top:2px">项目文件<button id="refreshTree">刷新</button></div>
+    <div class="side-sec" style="padding-top:2px">项目文件<span><button id="openWorkspace2">打开文件夹</button> <button id="refreshTree">刷新</button></span></div>
     <div id="tree"></div>
   </aside>
 </div>
@@ -456,7 +514,7 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
     <section class="set-main">
       <div class="set-pane" id="pane-models">
         <div class="set-head"><h3>模型接口</h3><button id="addProfile">＋ 添加接口</button></div>
-        <p class="sub" style="margin-top:8px">保存多组配置，在输入框旁的模型选择器里随时切换。</p>
+        <p class="sub" style="margin-top:8px">一个接口挂一整个模型目录，在输入框旁的模型选择器里随时切换。</p>
         <div id="profileList"></div>
         <div id="profileForm" hidden>
           <div class="form-tabs">
@@ -473,14 +531,17 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
               <div id="provMenu" role="listbox"></div>
             </div>
             <label>API KEY</label><input id="provKey" type="password" placeholder="服务商提供的 API Key">
-            <label>模型 ID</label><input id="provModel" placeholder="服务商提供的模型 ID">
             <p class="form-hint" id="provHint"></p>
           </div>
           <div id="formCustom" hidden>
             <label>名称</label><input id="profName" placeholder="给这组接口起个名字">
             <label>BASE URL</label><input id="baseUrl" placeholder="https://api.example.com/v1">
             <label>API KEY</label><input id="apiKey" type="password" placeholder="服务商提供的 API Key">
-            <label>模型 ID</label><input id="model" placeholder="服务商提供的模型 ID">
+          </div>
+          <div class="catalog">
+            <div class="catalog-head"><span>模型目录</span><span class="catalog-actions"><button type="button" id="fetchModels">获取可用模型</button><button type="button" id="addModelRow">＋ 手动添加</button></span></div>
+            <p class="form-hint" id="catalogHint">一个接口可以挂很多模型。点「获取可用模型」自动拉取，或手动添加；点圆点选默认模型，拖动排序。</p>
+            <div id="modelCatalog"></div>
           </div>
           <div class="form-row"><button class="btn-ghost" id="formCancel">取消</button><button class="btn-accent" id="formSave">保存接口</button></div>
         </div>
@@ -503,11 +564,9 @@ input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;backgrou
 </dialog>
 <dialog id="themeDlg">
   <h2>主题</h2>
-  <p class="sub">选预设或自己调颜色，立即生效，自动保存。</p>
+  <p class="sub">选一个预设，立即生效，自动保存。</p>
   <label>预设</label>
   <div class="preset-row" id="presetRow"></div>
-  <div class="color-row"><label>强调色</label><input type="color" id="accentPick"></div>
-  <div class="color-row"><label>背景色</label><input type="color" id="bgPick"></div>
   <div class="row"><button class="btn-accent" id="themeDone">完成</button><button class="btn-ghost" id="themeReset">恢复默认</button></div>
 </dialog>
 <dialog id="plugDlg">

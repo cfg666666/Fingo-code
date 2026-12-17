@@ -7,6 +7,21 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 const scroll = () => { logEl.scrollTop = logEl.scrollHeight; };
 const shortModel = m => { const t = String(m || ''); return t.includes('/') ? t.split('/').pop() : t; };
 const activeProfile = () => (cfg.profiles || []).find(p => p.id === cfg.activeProfileId) || (cfg.profiles || [])[0] || null;
+/* Per-session model: cfg.sessionModels[path] = {profileId, model, thinkingLevel}.
+   Top-level activeProfileId/model/thinkingLevel = last used, the default
+   for brand-new sessions. Changing model/thinking records into the
+   current session only; switching sessions restores that session's pick. */
+const sessionSelection = p => (cfg.sessionModels && p && cfg.sessionModels[p]) || null;
+const currentSelection = () => ({ profileId: cfg.activeProfileId, model: cfg.model, thinkingLevel: cfg.thinkingLevel || 'medium' });
+async function rememberSessionModel() {
+  if (!currentSession || !cfg.activeProfileId || !cfg.model) return;
+  cfg.sessionModels = cfg.sessionModels || {};
+  const sel = currentSelection();
+  if (JSON.stringify(cfg.sessionModels[currentSession]) === JSON.stringify(sel)) return;
+  delete cfg.sessionModels[currentSession];
+  cfg.sessionModels[currentSession] = sel;
+  await window.fingo.saveCfg({ sessionModels: cfg.sessionModels }, false);
+}
 
 /* ---------- mini markdown + highlight (escape first, no raw HTML) ---------- */
 function highlight(code) {
@@ -68,7 +83,20 @@ function diffHtml(oldText, newText) {
 /* ---------- message rendering ---------- */
 function hideHero() { const h = $('hero'); if (h) h.remove(); }
 function addSys(text, cls) { const d = document.createElement('div'); d.className = 'msg ' + (cls || 'sys'); d.textContent = text; col.appendChild(d); scroll(); return d; }
-function addUser(text) { hideHero(); const d = document.createElement('div'); d.className = 'msg me'; d.textContent = text; col.appendChild(d); scroll(); }
+function addUser(text, atts) {
+  hideHero();
+  const d = document.createElement('div'); d.className = 'msg me';
+  const t = document.createElement('div'); t.textContent = text; d.appendChild(t);
+  if (atts && atts.length) {
+    const row = document.createElement('div'); row.className = 'msg-attach';
+    for (const a of atts) {
+      if (a.kind === 'image' && a.dataUrl) { const img = document.createElement('img'); img.src = a.dataUrl; img.alt = a.name; img.title = a.name; row.appendChild(img); }
+      else row.appendChild(attachChip(a, false));
+    }
+    d.appendChild(row);
+  }
+  col.appendChild(d); scroll();
+}
 function addMsgActions(d, text) {
   d.querySelector('.msg-actions')?.remove();
   const row = document.createElement('div'); row.className = 'msg-actions';
@@ -106,6 +134,8 @@ function addToolCard(id, name, args) {
   else if (name === 'write' && args && args.content !== undefined) body = `<pre>${diffHtml('', String(args.content).slice(0, 4000))}</pre>`;
   else if (name === 'bash' && args) body = `<pre>$ ${esc(args.command || '')}</pre>`;
   d.innerHTML = `<summary><span class="dot"></span><span class="lbl">${esc(toolLabel(name, args))}</span></summary><div class="body">${body}<pre class="out" style="display:none"></pre></div>`;
+  d.dataset.toolName = name || '';
+  d.dataset.toolPath = (args && (args.path || args.file_path)) || '';
   col.appendChild(d); toolCards.set(id, d); scroll(); return d;
 }
 function finishToolCard(id, result, isError) {
@@ -113,7 +143,124 @@ function finishToolCard(id, result, isError) {
   d.classList.add(isError ? 'fail' : 'done');
   const text = result && result.content ? result.content.filter(c => c.type === 'text').map(c => c.text).join('\n') : '';
   if (text.trim()) { const out = d.querySelector('.out'); out.style.display = 'block'; out.textContent = text.slice(0, 6000); }
+  // Files the model just wrote/edited show up inline, right under the tool
+  // card, with preview/open/save-as — no trip to the file manager.
+  if (!isError && ['write', 'edit'].includes(d.dataset.toolName) && d.dataset.toolPath && !d.dataset.outputShown) {
+    d.dataset.outputShown = '1';
+    addOutputCard({ path: d.dataset.toolPath }, d);
+  }
   scroll();
+}
+
+/* ---------- attachments ---------- */
+let attachments = [];
+const fmtSize = n => { n = Number(n) || 0; if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; };
+const extLabel = name => { const e = String(name || '').split('.').pop(); return (e && e.length <= 5 ? e : 'FILE').toUpperCase(); };
+function attachChip(a, removable) {
+  const chip = document.createElement('div'); chip.className = 'attach-chip'; chip.title = a.path || a.name;
+  if (a.kind === 'image' && a.dataUrl) { const img = document.createElement('img'); img.src = a.dataUrl; img.alt = a.name; chip.appendChild(img); }
+  else { const ico = document.createElement('span'); ico.className = 'attach-ico'; ico.textContent = extLabel(a.name); chip.appendChild(ico); }
+  const meta = document.createElement('div'); meta.className = 'attach-meta';
+  meta.innerHTML = '<div class="attach-name"></div><div class="attach-size"></div>';
+  meta.querySelector('.attach-name').textContent = a.name;
+  meta.querySelector('.attach-size').textContent = fmtSize(a.size) + (a.kind === 'image' ? ' · 图片' : a.kind === 'text' ? ' · 文本' : ' · 文件');
+  chip.appendChild(meta);
+  if (removable) {
+    const x = document.createElement('button'); x.className = 'attach-x'; x.textContent = '✕'; x.title = '移除附件';
+    x.onclick = () => { attachments = attachments.filter(t => t !== a); renderAttachments(); };
+    chip.appendChild(x);
+  }
+  return chip;
+}
+function renderAttachments() {
+  const row = $('attachRow'); row.innerHTML = '';
+  row.classList.toggle('show', attachments.length > 0);
+  for (const a of attachments) row.appendChild(attachChip(a, true));
+}
+function addAttachment(a) {
+  if (!a || !a.name) return;
+  if (attachments.length >= 20) { addSys('一次最多 20 个附件', 'err'); return; }
+  attachments.push(a); renderAttachments();
+}
+async function addFiles(fileList) {
+  const files = [...(fileList || [])];
+  const paths = [], blobs = [];
+  for (const f of files) {
+    const p = window.fingo.pathForFile ? window.fingo.pathForFile(f) : '';
+    if (p) paths.push(p); else blobs.push(f);
+  }
+  if (paths.length) {
+    const list = await window.fingo.readAttachments(paths);
+    (list || []).forEach(addAttachment);
+    if (!list || list.length < paths.length) addSys('有文件没读进来（可能是文件夹）', 'err');
+  }
+  for (const f of blobs) {
+    const buf = await f.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    const data = btoa(bin);
+    if (f.type && f.type.startsWith('image/')) {
+      addAttachment({ name: f.name || '粘贴的图片.png', size: f.size, mime: f.type, kind: 'image', data, dataUrl: 'data:' + f.type + ';base64,' + data });
+    } else if (f.size <= 512 * 1024) {
+      addAttachment({ name: f.name || '附件', size: f.size, mime: f.type || 'text/plain', kind: 'text', text: await f.text() });
+    } else addSys('「' + (f.name || '附件') + '」太大且没有本地路径，存到项目文件夹再拖进来', 'err');
+  }
+  input.focus();
+}
+
+/* ---------- output files inline ---------- */
+const shownOutputs = new Set();
+function addOutputCard(file, afterEl) {
+  if (!file || !file.path) return null;
+  const key = file.path + '|' + (file.mtime || '');
+  const card = document.createElement('div'); card.className = 'output-card'; card.dataset.path = file.path;
+  const name = file.name || String(file.path).split(/[\\/]/).pop();
+  card.innerHTML = '<div class="output-head"><span class="output-ico"></span><div class="output-meta"><div class="output-name"></div><div class="output-sub"></div></div>' +
+    '<div class="output-actions"><button data-act="preview">预览</button><button data-act="open">打开</button><button data-act="show">所在文件夹</button><button data-act="save">另存为</button></div></div>' +
+    '<div class="output-preview"></div>';
+  card.querySelector('.output-ico').textContent = extLabel(name);
+  card.querySelector('.output-name').textContent = name;
+  card.querySelector('.output-sub').textContent = [file.size != null ? fmtSize(file.size) : '', file.path].filter(Boolean).join(' · ');
+  const preview = card.querySelector('.output-preview');
+  let loaded = false;
+  card.querySelector('[data-act=preview]').onclick = async e => {
+    const btn = e.currentTarget;
+    if (preview.classList.contains('show')) { preview.classList.remove('show'); btn.textContent = '预览'; return; }
+    if (!loaded) {
+      btn.textContent = '加载中…';
+      const r = await window.fingo.previewFile(file.path);
+      loaded = true;
+      if (!r || !r.ok) preview.innerHTML = '<pre>' + esc((r && r.error) || '预览失败') + '</pre>';
+      else if (r.kind === 'image') { const img = document.createElement('img'); img.src = r.dataUrl; img.alt = r.name; preview.appendChild(img); }
+      else if (r.kind === 'pdf') { const o = document.createElement('object'); o.type = 'application/pdf'; o.data = r.dataUrl; preview.appendChild(o); }
+      else if (r.kind === 'html') { const fr = document.createElement('iframe'); fr.setAttribute('sandbox', ''); fr.srcdoc = r.text; preview.appendChild(fr); }
+      else if (r.kind === 'text') { const pre = document.createElement('pre'); pre.textContent = r.text; preview.appendChild(pre); }
+      else preview.innerHTML = '<pre>这个格式不能内嵌预览，点「打开」用系统软件看。</pre>';
+      if (r && r.ok) card.querySelector('.output-sub').textContent = fmtSize(r.size) + ' · ' + r.path;
+    }
+    preview.classList.add('show'); btn.textContent = '收起';
+    scroll();
+  };
+  card.querySelector('[data-act=open]').onclick = async () => { const r = await window.fingo.openFile(file.path); if (r && !r.ok) addSys('打开失败：' + (r.error || ''), 'err'); };
+  card.querySelector('[data-act=show]').onclick = () => window.fingo.showFile(file.path);
+  card.querySelector('[data-act=save]').onclick = async () => { const r = await window.fingo.saveFileAs(file.path); if (r && r.ok) addSys('已保存到 ' + r.path); };
+  if (afterEl && afterEl.parentNode === col) afterEl.after(card); else col.appendChild(card);
+  shownOutputs.add(key);
+  scroll();
+  return card;
+}
+let turnStartedAt = 0;
+async function showRecentOutputs() {
+  if (!turnStartedAt) return;
+  const since = turnStartedAt; turnStartedAt = 0;
+  try {
+    const files = await window.fingo.recentFiles(since - 500);
+    for (const f of (files || []).reverse()) {
+      if (shownOutputs.has(f.path + '|' + f.mtime)) continue;
+      if ([...col.querySelectorAll('.output-card')].some(c => c.dataset.path === f.path)) continue;
+      addOutputCard(f);
+    }
+  } catch {}
 }
 
 /* ---------- status ---------- */
@@ -138,11 +285,11 @@ async function refreshStats() {
   if (s && s.success && s.data && 'sessionFile' in s.data) { currentSession = s.data.sessionFile || ''; markActiveSession(); }
 }
 const PERM_MODES = [
-  { id: 'ask', label: '请求批准', desc: '改文件/跑命令前先问你' },
-  { id: 'workspace', label: '项目内自动', desc: '仅项目文件夹内可改动，文件夹外和命令先问你' },
-  { id: 'full', label: '完全权限', desc: '直接执行，什么都不问' },
+  { id: 'readonly', label: '仅查看', desc: '仅读取文件与分析，不修改代码' },
+  { id: 'workspace', label: '工作区内修改', desc: '允许编辑工作区文件' },
+  { id: 'full', label: '完全权限', desc: '自动执行，无需反复确认' },
 ];
-const permMode = () => PERM_MODES.find(m => m.id === cfg.permissionMode) || PERM_MODES[0];
+const permMode = () => PERM_MODES.find(m => m.id === cfg.permissionMode) || PERM_MODES[1];
 
 /* ---------- theme ---------- */
 const THEME_PRESETS = [
@@ -189,7 +336,6 @@ async function setTheme(t) {
 function markPreset() {
   const cur = cfg.theme || THEME_PRESETS[0];
   document.querySelectorAll('.preset').forEach((el, i) => el.classList.toggle('sel', THEME_PRESETS[i].accent === cur.accent && THEME_PRESETS[i].bg === cur.bg));
-  $('accentPick').value = cur.accent; $('bgPick').value = cur.bg;
 }
 function openTheme() {
   const row = $('presetRow'); row.innerHTML = '';
@@ -205,7 +351,7 @@ function openTheme() {
   $('themeDlg').showModal();
 }
 const THINK_LEVELS = [
-  { value: 'off', label: '思考 关' }, { value: 'low', label: '思考 低' },
+  { value: 'low', label: '思考 低' },
   { value: 'medium', label: '思考 中' }, { value: 'high', label: '思考 高' },
 ];
 function renderPicker(el, items, value, title, onPick) {
@@ -248,14 +394,19 @@ function prettyModel(m) {
 function profileHost(p) {
   try { return new URL(p.baseUrl).host; } catch { return String(p.baseUrl || '').replace(/^https?:\/\//, '').split('/')[0]; }
 }
+function profileModels(p) {
+  const list = Array.isArray(p.models) && p.models.length ? p.models : (p.model ? [{ id: p.model, name: p.model }] : []);
+  return list.filter(m => m && m.id);
+}
 function renderModelPicker(el) {
-  const profiles = (cfg.profiles || []).filter(p => p.model);
+  const profiles = (cfg.profiles || []).filter(p => profileModels(p).length);
   const active = profiles.find(p => p.id === cfg.activeProfileId) || profiles[0] || null;
+  const activeModel = active ? (profileModels(active).find(m => m.id === cfg.model) || profileModels(active).find(m => m.id === active.model) || profileModels(active)[0]) : null;
   el.innerHTML = '';
   const btn = document.createElement('button');
-  btn.className = 'picker-btn'; btn.title = '切换模型接口'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+  btn.className = 'picker-btn'; btn.title = '切换模型'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
   btn.innerHTML = '<span class="picker-label"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
-  btn.querySelector('.picker-label').textContent = active ? prettyModel(active.model) : '未添加接口';
+  btn.querySelector('.picker-label').textContent = activeModel ? (activeModel.name && activeModel.name !== activeModel.id ? activeModel.name : prettyModel(activeModel.id)) : '未添加接口';
   const menu = document.createElement('div');
   menu.className = 'picker-menu model-menu'; menu.setAttribute('role', 'listbox'); menu.setAttribute('aria-label', '选择模型');
   menu.innerHTML =
@@ -272,25 +423,32 @@ function renderModelPicker(el) {
     list.innerHTML = ''; kbIdx = -1;
     let shown = 0;
     for (const p of profiles) {
-      const hay = [p.name, p.model, prettyModel(p.model), profileHost(p)].join(' ').toLowerCase();
-      if (q && !hay.includes(q)) continue;
-      shown++;
+      const models = profileModels(p).filter(m => {
+        if (!q) return true;
+        return [p.name, m.id, m.name, prettyModel(m.id), profileHost(p)].join(' ').toLowerCase().includes(q);
+      });
+      if (!models.length) continue;
       const g = document.createElement('div'); g.className = 'model-group';
       g.innerHTML = '<span class="gname"></span><span class="gline"></span>';
       g.querySelector('.gname').textContent = p.name || '未命名接口';
-      const row = document.createElement('button');
-      row.type = 'button'; row.className = 'model-row' + (active && p.id === active.id ? ' sel' : '');
-      row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(!!(active && p.id === active.id)));
-      row.innerHTML = '<span class="model-ico"></span><span class="model-meta"><span class="model-name"><span class="mn"></span>' +
-        (active && p.id === active.id ? '<span class="badge">使用中</span>' : '') +
-        '</span><span class="model-desc"></span></span><span class="model-check">' +
-        (active && p.id === active.id ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>' : '') + '</span>';
-      row.querySelector('.model-ico').textContent = (prettyModel(p.model)[0] || 'F').toUpperCase();
-      row.querySelector('.mn').textContent = prettyModel(p.model);
-      row.querySelector('.model-desc').textContent = [p.model, profileHost(p)].filter(Boolean).join(' · ');
-      row.title = (p.name || '') + ' · ' + p.model;
-      row.onclick = e => { e.stopPropagation(); close(); if (!active || p.id !== active.id) switchProfile(p.id); };
-      list.append(g, row);
+      list.appendChild(g);
+      for (const m of models) {
+        shown++;
+        const sel = active && p.id === active.id && activeModel && m.id === activeModel.id;
+        const label = m.name && m.name !== m.id ? m.name : prettyModel(m.id);
+        const row = document.createElement('button');
+        row.type = 'button'; row.className = 'model-row' + (sel ? ' sel' : '');
+        row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(!!sel));
+        row.innerHTML = '<span class="model-meta"><span class="model-name"><span class="mn"></span>' +
+          (sel ? '<span class="badge">使用中</span>' : '') +
+          '</span><span class="model-desc"></span></span><span class="model-check">' +
+          (sel ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>' : '') + '</span>';
+        row.querySelector('.mn').textContent = label;
+        row.querySelector('.model-desc').textContent = [m.id, profileHost(p)].filter(Boolean).join(' · ');
+        row.title = (p.name || '') + ' · ' + m.id;
+        row.onclick = e => { e.stopPropagation(); close(); if (!sel) switchProfile(p.id, m.id); };
+        list.appendChild(row);
+      }
     }
     if (!shown) list.innerHTML = '<div class="model-empty">' + (profiles.length ? '没有匹配的模型' : '还没添加模型接口') + '<br>在设置里添加一组接口后，这里就能切换。</div>';
   }
@@ -326,12 +484,14 @@ function applyCfgToUi() {
   $('setupHint').classList.toggle('show', !cfg.baseUrl);
   $('stCwd').textContent = cfg.cwd || '未选项目';
   $('stModel').textContent = shortModel(cfg.model);
-  $('permLabel').textContent = permMode().label; applyTheme(cfg.theme);
+  $('permLabel').textContent = permMode().label; renderPermPop(); applyTheme(cfg.theme);
   $('side').classList.toggle('hidden', cfg.sidebar === false);
   renderModelPicker($('modelPick'));
   renderPicker($('thinkPick'), THINK_LEVELS, cfg.thinkingLevel || 'medium', '思考强度', async v => {
     cfg.thinkingLevel = v;
+    applyCfgToUi(); // re-render picker so label/checkmark move immediately
     await window.fingo.saveCfg({ thinkingLevel: v }, false);
+    await rememberSessionModel();
     await window.fingo.command({ type: 'set_thinking_level', level: v });
   });
 }
@@ -344,7 +504,11 @@ async function refreshSessions() {
   for (const s of list) {
     const d = document.createElement('div'); d.className = 'sess' + (s.path === currentSession ? ' active' : ''); d.dataset.path = s.path;
     d.title = s.cwd || '';
-    d.innerHTML = `<span class="t">${esc(s.title)}</span><button class="x" title="删除会话">✕</button>`;
+    const sel = sessionSelection(s.path);
+    const selProfile = sel && (cfg.profiles || []).find(p => p.id === sel.profileId);
+    const selModel = sel && selProfile && profileModels(selProfile).find(m => m.id === sel.model);
+    const modelLabel = sel ? (selModel && selModel.name && selModel.name !== selModel.id ? selModel.name : prettyModel(sel.model)) : '';
+    d.innerHTML = `<span class="t">${esc(s.title)}</span>` + (modelLabel ? `<span class="sess-model" title="${esc((selProfile ? selProfile.name + ' · ' : '') + sel.model)}">${esc(modelLabel)}</span>` : '') + `<button class="x" title="删除会话">✕</button>`;
     d.onclick = () => switchSession(s.path);
     d.querySelector('.x').onclick = async e => {
       e.stopPropagation();
@@ -352,11 +516,12 @@ async function refreshSessions() {
       if (busy && wasCurrent) { addSys('正在生成，先停止再删除当前对话', 'err'); return; }
       const r = await window.fingo.deleteSession(s.path);
       if (!r || r.ok === false) { addSys((r && r.error) || '删除会话失败', 'err'); refreshSessions(); return; }
+      if (cfg.sessionModels) delete cfg.sessionModels[s.path];
       if (wasCurrent || r.wasCurrent) {
         // Deleted the live session: main already moved Pi to a new one.
         // Clear the view; never reload messages from the deleted file.
         currentSession = ''; col.innerHTML = ''; toolCards.clear(); showHero();
-        await refreshStats();
+        await refreshStats(); await rememberSessionModel();
       }
       refreshSessions();
     };
@@ -371,7 +536,11 @@ function renderMessages(messages) {
   let any = false;
   for (const m of messages || []) {
     const blocks = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : (m.content || []);
-    if (m.role === 'user') { const t = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n'); if (t) { addUser(t); lastUserMsg = t; any = true; } }
+    if (m.role === 'user') {
+      const t = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n');
+      const imgs = blocks.filter(b => b.type === 'image' && b.data).map(b => ({ name: '图片', kind: 'image', size: Math.round(b.data.length * 0.75), dataUrl: 'data:' + (b.mimeType || 'image/png') + ';base64,' + b.data }));
+      if (t || imgs.length) { addUser(t, imgs); lastUserMsg = t; any = true; }
+    }
     else if (m.role === 'assistant') {
       for (const b of blocks) {
         if (b.type === 'text' && b.text.trim()) { addAssistant(b.text); any = true; }
@@ -386,11 +555,53 @@ async function loadCurrentMessages() {
   const r = await window.fingo.command({ type: 'get_messages' });
   renderMessages(r && r.success && r.data ? r.data.messages : []);
 }
+// Restore session p's own profile+model+thinking. Cross-profile needs a
+// kernel restart with that profile's endpoint; lastSession is pointed at
+// p first so the restarted Pi resumes exactly this session. Same-profile
+// model/thinking changes go through RPC without a restart.
+async function applySessionSelection(p) {
+  const sel = sessionSelection(p);
+  if (!sel) { await rememberSessionModel(); return; } // legacy session: adopt last used
+  const target = (cfg.profiles || []).find(x => x.id === sel.profileId);
+  if (!target) { await rememberSessionModel(); return; } // profile deleted: adopt last used
+  if (sel.profileId !== cfg.activeProfileId) {
+    target.model = sel.model;
+    if (!profileModels(target).some(m => m.id === sel.model)) target.models = [{ id: sel.model, name: sel.model }, ...profileModels(target)];
+    cfg.activeProfileId = target.id;
+    cfg.baseUrl = target.baseUrl; cfg.apiKey = target.apiKey; cfg.model = sel.model;
+    cfg.thinkingLevel = sel.thinkingLevel || cfg.thinkingLevel;
+    applyCfgToUi();
+    await window.fingo.saveCfg({ profiles: cfg.profiles, activeProfileId: target.id, thinkingLevel: cfg.thinkingLevel, lastSession: p, sessionModels: cfg.sessionModels }, true);
+    cfg = await window.fingo.getCfg(); applyCfgToUi();
+  } else if (sel.model !== cfg.model) {
+    const ap = activeProfile();
+    if (ap) { ap.model = sel.model; if (!profileModels(ap).some(m => m.id === sel.model)) ap.models = [{ id: sel.model, name: sel.model }, ...profileModels(ap)]; }
+    cfg.model = sel.model; cfg.thinkingLevel = sel.thinkingLevel || cfg.thinkingLevel;
+    applyCfgToUi();
+    await window.fingo.saveCfg({ model: sel.model, profiles: cfg.profiles, activeProfileId: cfg.activeProfileId, thinkingLevel: cfg.thinkingLevel, sessionModels: cfg.sessionModels }, false);
+    const r = await window.fingo.command({ type: 'set_model', provider: 'fingo-custom', modelId: sel.model });
+    if (!r || !r.success) { await window.fingo.saveCfg({ lastSession: p }, false); await window.fingo.start(); }
+  } else if (sel.thinkingLevel && sel.thinkingLevel !== cfg.thinkingLevel) {
+    cfg.thinkingLevel = sel.thinkingLevel; applyCfgToUi();
+    await window.fingo.saveCfg({ thinkingLevel: cfg.thinkingLevel }, false);
+  }
+  if (cfg.thinkingLevel) await window.fingo.command({ type: 'set_thinking_level', level: cfg.thinkingLevel });
+}
 async function switchSession(p) {
-  if (busy) return;
+  if (busy || p === currentSession) return;
+  await rememberSessionModel(); // outgoing session keeps its own pick
+  const sel = sessionSelection(p);
+  if (sel && sel.profileId !== cfg.activeProfileId) {
+    // Different endpoint: restart kernel on that profile, resuming p.
+    currentSession = p;
+    await applySessionSelection(p);
+    await loadCurrentMessages(); await refreshStats(); refreshSessions();
+    return;
+  }
   const r = await window.fingo.command({ type: 'switch_session', sessionPath: p });
   if (r && r.success) {
     currentSession = (r.data && r.data.recoveredFromCorruptSession) ? '' : p;
+    if (currentSession) await applySessionSelection(p);
     await loadCurrentMessages(); await refreshStats(); refreshSessions();
     if (r.data && r.data.note) addSys(r.data.note);
   }
@@ -398,8 +609,14 @@ async function switchSession(p) {
 }
 async function newChat() {
   if (busy) return;
+  await rememberSessionModel();
   const r = await window.fingo.command({ type: 'new_session' });
-  if (r && r.success) { col.innerHTML = ''; toolCards.clear(); showHero(); await refreshStats(); refreshSessions(); input.focus(); }
+  if (r && r.success) {
+    col.innerHTML = ''; toolCards.clear(); showHero();
+    await refreshStats();
+    await rememberSessionModel(); // new session starts on last used, then diverges freely
+    refreshSessions(); input.focus();
+  }
 }
 function renderTree(nodes, parent) {
   for (const n of nodes) {
@@ -462,7 +679,7 @@ window.fingo.onEvent(ev => {
     else if (ev.method === 'notify' && ev.message) addSys(ev.message);
     return;
   }
-  if (ev.type === 'agent_start') setBusy(true);
+  if (ev.type === 'agent_start') { setBusy(true); if (!turnStartedAt) turnStartedAt = Date.now(); }
   else if (ev.type === 'message_update' && ev.assistantMessageEvent) {
     const a = ev.assistantMessageEvent;
     if (a.type === 'text_delta') {
@@ -481,7 +698,7 @@ window.fingo.onEvent(ev => {
     if (ev.message.errorMessage) addSys(ev.message.errorMessage, 'err');
   } else if (ev.type === 'tool_execution_start') addToolCard(ev.toolCallId, ev.toolName, ev.args);
   else if (ev.type === 'tool_execution_end') finishToolCard(ev.toolCallId, ev.result, ev.isError);
-  else if (ev.type === 'agent_settled') { setBusy(false); curEl = null; refreshStats(); refreshSessions(); refreshTree(); }
+  else if (ev.type === 'agent_settled') { setBusy(false); curEl = null; showRecentOutputs(); refreshStats().then(() => rememberSessionModel()); refreshSessions(); refreshTree(); }
   else if (ev.type === 'stderr' && ev.text && ev.text.trim()) addSys(ev.text.trim().slice(0, 500), 'err');
   else if (ev.type === 'pi_exit') { setBusy(false); addSys('内核已退出 (' + ev.code + ')，下次发送自动重启'); }
   else if (ev.type === 'response' && ev.success === false && ev.command === 'prompt') addSys('发送失败：' + ev.error + '（先在设置里填接口）', 'err');
@@ -526,34 +743,59 @@ async function runSlash(text) {
 
 /* ---------- send / model / folder / settings ---------- */
 async function send() {
-  const msg = input.value.trim(); if (!msg) return;
+  const msg = input.value.trim();
+  const atts = attachments;
+  if (!msg && !atts.length) return;
   input.value = ''; $('slash').classList.remove('show'); autoGrow();
-  if (msg.startsWith('/') && await runSlash(msg)) return;
-  lastUserMsg = msg; addUser(msg);
-  const cmd = busy ? { type: 'prompt', message: msg, streamingBehavior: 'steer' } : { type: 'prompt', message: msg };
+  if (!atts.length && msg.startsWith('/') && await runSlash(msg)) return;
+  attachments = []; renderAttachments();
+  lastUserMsg = msg;
+  addUser(msg || '（附件）', atts);
+  let full = msg || '请看附件。';
+  const images = [];
+  for (const a of atts) {
+    if (a.kind === 'image' && a.data) { images.push({ type: 'image', data: a.data, mimeType: a.mime || 'image/png' }); full += '\n\n[图片附件：' + a.name + ']'; }
+    else if (a.kind === 'text') full += '\n\n--- 附件文件：' + a.name + (a.path ? '（' + a.path + '）' : '') + ' ---\n```\n' + String(a.text || '').slice(0, 120000) + '\n```';
+    else full += '\n\n[附件文件：' + (a.path || a.name) + '，请用工具读取它]';
+  }
+  if (!turnStartedAt) turnStartedAt = Date.now();
+  const cmd = { type: 'prompt', message: full };
+  if (images.length) cmd.images = images;
+  if (busy) cmd.streamingBehavior = 'steer';
   setBusy(true);
   const r = await window.fingo.command(cmd);
   if (r && r.success === false) { setBusy(false); addSys('发送失败：' + r.error + '（先在设置里填接口）', 'err'); }
 }
 async function setModel(m) {
+  const ap = activeProfile();
+  if (ap) {
+    ap.model = m;
+    ap.models = profileModels(ap);
+    if (!ap.models.some(x => x.id === m)) ap.models.unshift({ id: m, name: m });
+  }
   cfg.model = m;
-  const ap = activeProfile(); if (ap) ap.model = m;
   applyCfgToUi();
   await window.fingo.saveCfg({ model: m, profiles: cfg.profiles, activeProfileId: cfg.activeProfileId }, false);
+  await rememberSessionModel();
   const r = await window.fingo.command({ type: 'set_model', provider: 'fingo-custom', modelId: m });
   if (!r || !r.success) { await window.fingo.start(); await loadCurrentMessages(); }
   addSys('模型已切换：' + shortModel(m));
+  refreshSessions();
 }
-async function switchProfile(id) {
-  if (!id || id === cfg.activeProfileId) return;
+async function switchProfile(id, modelId) {
+  const target = (cfg.profiles || []).find(p => p.id === id);
+  if (!target) return;
+  if (id === cfg.activeProfileId) { if (modelId && modelId !== cfg.model) await setModel(modelId); return; }
+  if (modelId) target.model = modelId;
   cfg.activeProfileId = id;
-  const ap = activeProfile();
-  if (ap) { cfg.baseUrl = ap.baseUrl; cfg.apiKey = ap.apiKey; cfg.model = ap.model; }
+  cfg.baseUrl = target.baseUrl; cfg.apiKey = target.apiKey; cfg.model = target.model;
   applyCfgToUi();
-  await window.fingo.saveCfg({ profiles: cfg.profiles, activeProfileId: id }, true);
+  await window.fingo.saveCfg({ profiles: cfg.profiles, activeProfileId: id, lastSession: currentSession || cfg.lastSession }, true);
   cfg = await window.fingo.getCfg(); applyCfgToUi();
-  await loadCurrentMessages(); refreshStats();
-  addSys('已切换接口：' + (ap ? ap.name + ' · ' + shortModel(ap.model) : ''));
+  await rememberSessionModel();
+  if (cfg.thinkingLevel) await window.fingo.command({ type: 'set_thinking_level', level: cfg.thinkingLevel });
+  await loadCurrentMessages(); refreshStats(); refreshSessions();
+  addSys('已切换：' + target.name + ' · ' + shortModel(target.model));
 }
 async function chooseFolder() {
   const p = await window.fingo.chooseFolder();
@@ -585,18 +827,12 @@ function renderProfileList() {
   for (const p of draft.profiles) {
     const d = document.createElement('div');
     d.className = 'profile' + (formState && formState.id === p.id ? ' editing' : '');
-    const ready = !!(p.baseUrl && p.model);
-    const meta = [p.model, profileHost(p)].filter(Boolean).join(' · ') || '尚未填写';
+    const ready = !!(p.baseUrl && profileModels(p).length);
+    const meta = [profileModels(p).length + ' 个模型', p.model, profileHost(p)].filter(Boolean).join(' · ') || '尚未填写';
     d.innerHTML = '<span class="dot' + (ready ? ' on' : '') + '" title="' + (ready ? '已配置' : '未配置完整') + '"></span><div class="info"><div class="pname"><span class="nm"></span>' +
-      (p.id === draft.activeId ? '<span class="badge">使用中</span>' : '') +
       '</div><div class="pmeta"></div></div>';
     d.querySelector('.nm').textContent = p.name || '未命名接口';
     d.querySelector('.pmeta').textContent = meta;
-    if (p.id !== draft.activeId && ready) {
-      const use = document.createElement('button'); use.className = 'use'; use.textContent = '切换使用';
-      use.onclick = e => { e.stopPropagation(); draft.activeId = p.id; renderProfileList(); };
-      d.appendChild(use);
-    }
     const edit = document.createElement('button'); edit.className = 'edit'; edit.textContent = '编辑';
     edit.onclick = e => { e.stopPropagation(); openProfileForm(p); };
     d.appendChild(edit);
@@ -638,41 +874,137 @@ function setFormTab(tab) {
   $('formProvider').hidden = tab !== 'provider';
   $('formCustom').hidden = tab !== 'custom';
 }
+function formBaseKey() {
+  if (formState.tab === 'provider') return { name: PROVIDERS[formState.provider].name, baseUrl: PROVIDERS[formState.provider].baseUrl, apiKey: $('provKey').value.trim() };
+  return { name: $('profName').value.trim(), baseUrl: $('baseUrl').value.trim(), apiKey: $('apiKey').value.trim() };
+}
+function renderCatalog() {
+  const box = $('modelCatalog'); box.innerHTML = '';
+  if (!formState.models.length) {
+    box.innerHTML = '<div class="cat-empty">目录还是空的，获取可用模型或手动添加。</div>';
+    return;
+  }
+  formState.models.forEach((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'cat-row'; row.draggable = true; row.dataset.i = i;
+    row.innerHTML = '<span class="grip" title="拖动排序">⠿</span>' +
+      '<button type="button" class="sel-dot' + (m.id === formState.selected ? ' on' : '') + '" title="设为默认模型"></button>' +
+      '<input class="cat-id" placeholder="模型 ID"><input class="cat-name" placeholder="显示名">' +
+      '<button type="button" class="cat-del" title="删除">✕</button>';
+    const idIn = row.querySelector('.cat-id'), nameIn = row.querySelector('.cat-name');
+    idIn.value = m.id; nameIn.value = m.name === m.id ? '' : (m.name || '');
+    nameIn.placeholder = m.id ? prettyModel(m.id) : '显示名';
+    idIn.oninput = () => { const old = m.id; m.id = idIn.value.trim(); if (formState.selected === old) formState.selected = m.id; };
+    nameIn.oninput = () => { m.name = nameIn.value.trim() || m.id; };
+    row.querySelector('.sel-dot').onclick = () => { if (m.id) { formState.selected = m.id; renderCatalog(); } };
+    row.querySelector('.cat-del').onclick = () => {
+      formState.models.splice(i, 1);
+      if (formState.selected === m.id) formState.selected = formState.models[0] ? formState.models[0].id : '';
+      renderCatalog();
+    };
+    row.addEventListener('dragstart', e => { row.classList.add('dragging'); e.dataTransfer.setData('text/plain', String(i)); });
+    row.addEventListener('dragend', () => row.classList.remove('dragging'));
+    row.addEventListener('dragover', e => e.preventDefault());
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const from = Number(e.dataTransfer.getData('text/plain'));
+      if (Number.isNaN(from) || from === i) return;
+      const [moved] = formState.models.splice(from, 1);
+      formState.models.splice(i, 0, moved);
+      renderCatalog();
+    });
+    box.appendChild(row);
+  });
+}
+async function fetchCatalog() {
+  const { baseUrl, apiKey } = formBaseKey();
+  if (!baseUrl) { $('catalogHint').textContent = '先填 Base URL 再获取。'; return; }
+  const btn = $('fetchModels');
+  btn.disabled = true; btn.textContent = '获取中…';
+  $('catalogHint').textContent = '正在向 ' + baseUrl + '/models 拉取…';
+  try {
+    const r = await window.fingo.fetchModels(baseUrl, apiKey);
+    if (!r || !r.ok) { $('catalogHint').textContent = (r && r.error) || '获取失败，可以手动添加模型'; return; }
+    // Union, never replace: fetched + already-saved/manual models all stay,
+    // then persist immediately (DSH-style) so the session picker shows
+    // every model without a second save step.
+    const seen = new Set(); const merged = [];
+    for (const m of [...formState.models, ...r.models]) {
+      const id = String(m && m.id || '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id); merged.push({ id, name: String(m.name || '').trim() || id });
+    }
+    formState.models = merged;
+    if (!formState.models.some(m => m.id === formState.selected)) formState.selected = formState.models[0].id;
+    renderCatalog();
+    const wasActive = !formState.id || formState.id === cfg.activeProfileId;
+    const ok = await persistProfileForm({ keepOpen: true, apply: wasActive });
+    $('catalogHint').textContent = '已保存 ' + formState.models.length + ' 个模型，会话里点模型名就能任意切换。';
+    if (!ok) $('catalogHint').textContent = '拉到 ' + formState.models.length + ' 个模型，点「保存接口」保存。';
+  } finally { btn.disabled = false; btn.textContent = '获取可用模型'; }
+}
 function openProfileForm(p) {
   const provIdx = p ? PROVIDERS.findIndex(x => x.baseUrl === p.baseUrl) : 2;
-  formState = { id: p ? p.id : null, tab: p && provIdx < 0 ? 'custom' : 'provider', provider: provIdx >= 0 ? provIdx : 2 };
+  formState = {
+    id: p ? p.id : null,
+    tab: p && provIdx < 0 ? 'custom' : 'provider',
+    provider: provIdx >= 0 ? provIdx : 2,
+    models: p ? JSON.parse(JSON.stringify(profileModels(p))) : [],
+    selected: p ? (p.model || '') : '',
+  };
   $('provKey').value = p ? (p.apiKey || '') : '';
-  $('provModel').value = p ? (p.model || '') : '';
   $('profName').value = p ? (p.name || '') : '';
   $('baseUrl').value = p ? (p.baseUrl || '') : '';
   $('apiKey').value = p ? (p.apiKey || '') : '';
-  $('model').value = p ? (p.model || '') : '';
+  $('catalogHint').textContent = '一个接口可以挂很多模型。点「获取可用模型」自动拉取，或手动添加；点圆点选模型，保存接口后立即应用到当前会话；拖动排序。';
   $('profileForm').hidden = false;
-  setFormTab(formState.tab); renderProviderMenu(); renderProfileList();
+  setFormTab(formState.tab); renderProviderMenu(); renderCatalog(); renderProfileList();
   $('profileForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   setTimeout(() => (formState.tab === 'provider' ? $('provKey') : $('profName')).focus(), 60);
 }
 function closeProfileForm() { formState = null; $('profileForm').hidden = true; $('provWrap').classList.remove('open'); if (draft) renderProfileList(); }
-function saveProfileForm() {
+// Persist the form's profile to config right away (no second 保存设置
+// step). With apply, it also becomes the current session's profile+model
+// immediately: picker label, kernel and session record all move together.
+async function persistProfileForm({ keepOpen = false, apply = true } = {}) {
   if (!formState) return true;
-  let data;
-  if (formState.tab === 'provider') {
-    const prov = PROVIDERS[formState.provider];
-    data = { name: prov.name, baseUrl: prov.baseUrl, apiKey: $('provKey').value.trim(), model: $('provModel').value.trim() };
-  } else {
-    data = { name: $('profName').value.trim(), baseUrl: $('baseUrl').value.trim(), apiKey: $('apiKey').value.trim(), model: $('model').value.trim() };
+  const base = formBaseKey();
+  const seen = new Set(); const models = [];
+  for (const m of formState.models) {
+    const id = String(m.id || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id); models.push({ id, name: String(m.name || '').trim() || id });
   }
-  if (!data.baseUrl || !data.model) { addSys('接口还没填完整：Base URL 和模型 ID 必填', 'err'); return false; }
-  if (formState.id) Object.assign(draft.profiles.find(p => p.id === formState.id), data);
+  if (!base.baseUrl || !models.length) { if (!keepOpen) addSys('接口还没填完整：Base URL 和至少一个模型必填', 'err'); return false; }
+  const data = { ...base, models, model: models.some(m => m.id === formState.selected) ? formState.selected : models[0].id };
+  let saved;
+  if (formState.id) { saved = draft.profiles.find(p => p.id === formState.id); Object.assign(saved, data); }
   else {
-    const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
-    draft.profiles.push(p); draft.activeId = p.id;
+    saved = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+    draft.profiles.push(saved); formState.id = saved.id;
   }
-  closeProfileForm(); renderProfileList();
+  if (apply) draft.activeId = saved.id;
+  const profiles = draft.profiles.map(p => ({ ...p, models: profileModels(p) }));
+  const ap = profiles.find(p => p.id === (apply ? saved.id : cfg.activeProfileId)) || profiles[0];
+  const restart = apply && (ap.baseUrl !== cfg.baseUrl || ap.apiKey !== cfg.apiKey || ap.model !== cfg.model ||
+    JSON.stringify(profileModels(ap)) !== JSON.stringify(profileModels(activeProfile() || {})));
+  const next = { profiles, activeProfileId: ap.id, permissionMode: draft.perm };
+  if (currentSession) next.lastSession = currentSession;
+  await window.fingo.saveCfg(next, restart);
+  cfg = await window.fingo.getCfg();
+  draft.profiles = JSON.parse(JSON.stringify(cfg.profiles || []));
+  draft.activeId = cfg.activeProfileId;
+  applyCfgToUi(); // session picker label/checkmark update immediately
+  if (apply) await rememberSessionModel();
+  if (restart) { await loadCurrentMessages(); refreshStats(); }
+  refreshSessions();
+  if (!keepOpen) closeProfileForm();
+  renderProfileList();
   return true;
 }
+async function saveProfileForm() { return persistProfileForm({ apply: true }); }
 function renderPermMenu() {
-  const cur = PERM_MODES.find(m => m.id === draft.perm) || PERM_MODES[0];
+  const cur = PERM_MODES.find(m => m.id === draft.perm) || PERM_MODES[1];
   $('permCurLabel').textContent = cur.label;
   $('permCurDesc').textContent = '— ' + cur.desc;
   const menu = $('permMenu'); menu.innerHTML = '';
@@ -693,9 +1025,9 @@ async function openSettings() {
     profiles: JSON.parse(JSON.stringify(cfg.profiles || [])),
     activeId: cfg.activeProfileId,
     editingId: cfg.activeProfileId,
-    perm: cfg.permissionMode || 'ask',
+    perm: cfg.permissionMode || 'workspace',
   };
-  if (!draft.profiles.length) draft.profiles = [{ id: 'p' + Date.now().toString(36), name: '默认接口', baseUrl: '', apiKey: '', model: '' }];
+  if (!draft.profiles.length) draft.profiles = [{ id: 'p' + Date.now().toString(36), name: '自定义接口', baseUrl: '', apiKey: '', model: '' }];
   if (!draft.profiles.some(p => p.id === draft.activeId)) draft.activeId = draft.profiles[0].id;
   $('permWrap').classList.remove('open');
   formState = null; $('profileForm').hidden = true;
@@ -713,6 +1045,8 @@ document.querySelectorAll('.form-tabs button').forEach(b => b.onclick = () => se
 $('addProfile').onclick = () => openProfileForm(null);
 $('formCancel').onclick = closeProfileForm;
 $('formSave').onclick = saveProfileForm;
+$('fetchModels').onclick = fetchCatalog;
+$('addModelRow').onclick = () => { formState.models.push({ id: '', name: '' }); renderCatalog(); const rows = document.querySelectorAll('#modelCatalog .cat-id'); rows[rows.length - 1]?.focus(); };
 $('provBtn').onclick = e => {
   e.stopPropagation();
   const open = $('provWrap').classList.toggle('open');
@@ -727,25 +1061,77 @@ $('permBtn').onclick = e => {
 document.addEventListener('click', e => { if (!e.target.closest('#permWrap')) { $('permWrap').classList.remove('open'); $('permBtn').setAttribute('aria-expanded', 'false'); } });
 $('send').onclick = () => busy ? window.fingo.command({ type: 'abort' }) : send();
 $('folderBtn').onclick = chooseFolder;
-$('permPill').onclick = async () => {
-  const i = PERM_MODES.findIndex(m => m.id === cfg.permissionMode);
-  cfg.permissionMode = PERM_MODES[(i + 1) % PERM_MODES.length].id;
-  applyCfgToUi();
-  await window.fingo.saveCfg({ permissionMode: cfg.permissionMode }, true);
-  await loadCurrentMessages(); refreshStats();
-  addSys('权限：' + permMode().label + '（' + permMode().desc + '）');
+function renderPermPop() {
+  const menu = $('permPopMenu'); menu.innerHTML = '';
+  for (const m of PERM_MODES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'perm-pop-item' + (m.id === permMode().id ? ' sel' : '');
+    b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(m.id === permMode().id));
+    b.innerHTML = '<span class="pm"><b></b><span class="desc"></span></span>' +
+      '<span class="tick"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg></span>';
+    b.querySelector('b').textContent = m.label;
+    b.querySelector('.desc').textContent = m.desc;
+    b.onclick = async e => {
+      e.stopPropagation();
+      $('permPick').classList.remove('open'); $('permPill').setAttribute('aria-expanded', 'false');
+      if (m.id === cfg.permissionMode) return;
+      cfg.permissionMode = m.id;
+      applyCfgToUi();
+      await window.fingo.saveCfg({ permissionMode: cfg.permissionMode, lastSession: currentSession || cfg.lastSession }, true);
+      await loadCurrentMessages(); refreshStats();
+      addSys('权限：' + permMode().label + '（' + permMode().desc + '）');
+    };
+    menu.appendChild(b);
+  }
+}
+$('permPill').onclick = e => {
+  e.stopPropagation();
+  const willOpen = !$('permPick').classList.contains('open');
+  document.querySelectorAll('.picker.open').forEach(x => x.classList.remove('open'));
+  if (willOpen) { renderPermPop(); $('permPick').classList.add('open'); }
+  $('permPill').setAttribute('aria-expanded', String(willOpen));
 };
+$('permPopMenu').addEventListener('click', e => e.stopPropagation());
 $('newChat').onclick = newChat;
 $('railHome').onclick = newChat;
 $('sideProject').onclick = chooseFolder;
-$('plusBtn').onclick = () => { if (!input.value.startsWith('/')) input.value = '/' + input.value; input.focus(); renderSlash(); };
+$('plusBtn').onclick = async () => {
+  const list = await window.fingo.chooseAttachments();
+  (list || []).forEach(addAttachment);
+  input.focus();
+};
+/* drag & drop + paste attachments */
+(function () {
+  const box = $('composerBox');
+  let dragDepth = 0;
+  document.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dragDepth++; box.classList.add('drag'); } });
+  document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; box.classList.remove('drag'); } });
+  document.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault(); dragDepth = 0; box.classList.remove('drag');
+    addFiles(e.dataTransfer.files);
+  });
+  input.addEventListener('paste', e => {
+    const files = e.clipboardData ? [...e.clipboardData.files] : [];
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  });
+})();
+/* top folder button: open current session workspace + file panel */
+async function openWorkspaceFolder() {
+  if (!cfg.cwd) { await chooseFolder(); if (!cfg.cwd) return; }
+  const fp = $('filePanel');
+  fp.classList.add('show'); $('toggleFiles').classList.add('active'); refreshTree();
+  const r = await window.fingo.openWorkspace();
+  if (r && !r.ok) addSys('打开文件夹失败：' + (r.error || r.path || ''), 'err');
+}
+$('openWorkspace').onclick = openWorkspaceFolder;
+$('openWorkspace2').onclick = openWorkspaceFolder;
 $('setupHintBtn').onclick = openSettings;
 $('railPlugins').onclick = () => $('openPlugins').click();
 $('railTheme').onclick = openTheme;
 $('themeDone').onclick = () => $('themeDlg').close();
 $('themeReset').onclick = () => setTheme(null);
-$('accentPick').oninput = e => setTheme({ accent: e.target.value, bg: (cfg.theme || THEME_PRESETS[0]).bg });
-$('bgPick').oninput = e => setTheme({ accent: (cfg.theme || THEME_PRESETS[0]).accent, bg: e.target.value });
 $('toggleFiles').onclick = () => { const fp = $('filePanel'); fp.classList.toggle('show'); $('toggleFiles').classList.toggle('active', fp.classList.contains('show')); if (fp.classList.contains('show')) refreshTree(); };
 $('appMenu').onclick = e => { e.stopPropagation(); $('appDrop').classList.toggle('show'); };
 document.addEventListener('click', e => { if (!e.target.closest('#appDrop')) $('appDrop').classList.remove('show'); });
@@ -761,20 +1147,24 @@ $('refreshTree').onclick = refreshTree;
 $('openSettings').onclick = openSettings;
 $('cancelCfg').onclick = () => $('dlg').close();
 $('saveCfg').onclick = async () => {
-  if (formState && !saveProfileForm()) return;
+  if (formState && !(await saveProfileForm())) return;
   const profiles = draft.profiles.map((p, i) => ({
     id: p.id,
     name: String(p.name || '').trim() || ('接口 ' + (i + 1)),
     baseUrl: String(p.baseUrl || '').trim(),
     apiKey: String(p.apiKey || '').trim(),
     model: String(p.model || '').trim(),
+    models: profileModels(p),
   }));
   const ap = profiles.find(p => p.id === draft.activeId) || profiles[0];
   const next = { profiles, activeProfileId: ap.id, baseUrl: ap.baseUrl, apiKey: ap.apiKey, model: ap.model, permissionMode: draft.perm };
-  const restart = next.baseUrl !== cfg.baseUrl || next.apiKey !== cfg.apiKey || next.model !== cfg.model || next.permissionMode !== cfg.permissionMode;
+  const restart = next.baseUrl !== cfg.baseUrl || next.apiKey !== cfg.apiKey || next.model !== cfg.model || next.permissionMode !== cfg.permissionMode || JSON.stringify(ap.models) !== JSON.stringify(profileModels(activeProfile() || {}));
+  if (currentSession) next.lastSession = currentSession;
   await window.fingo.saveCfg(next, restart);
   cfg = await window.fingo.getCfg(); applyCfgToUi(); $('dlg').close();
+  await rememberSessionModel(); // settings pick applies to the open session
   if (restart) await loadCurrentMessages();
+  refreshSessions();
   addSys('设置已保存' + (restart ? '，内核已重启' : ''));
   refreshStats();
 };
@@ -868,10 +1258,23 @@ $('plugLocal').onclick = async () => {
 /* ---------- boot ---------- */
 (async () => {
   cfg = await window.fingo.getCfg();
+  // Resume with the last session's own model, not another session's.
+  const bootSel = sessionSelection(cfg.lastSession);
+  if (bootSel) {
+    const target = (cfg.profiles || []).find(p => p.id === bootSel.profileId);
+    if (target && (bootSel.profileId !== cfg.activeProfileId || bootSel.model !== cfg.model || bootSel.thinkingLevel !== cfg.thinkingLevel)) {
+      target.model = bootSel.model;
+      cfg.activeProfileId = target.id; cfg.baseUrl = target.baseUrl; cfg.apiKey = target.apiKey;
+      cfg.model = bootSel.model; cfg.thinkingLevel = bootSel.thinkingLevel || cfg.thinkingLevel;
+      await window.fingo.saveCfg({ profiles: cfg.profiles, activeProfileId: target.id, thinkingLevel: cfg.thinkingLevel, sessionModels: cfg.sessionModels }, false);
+      cfg = await window.fingo.getCfg();
+    }
+  }
   applyCfgToUi();
   await window.fingo.start();
   if (cfg.thinkingLevel) window.fingo.command({ type: 'set_thinking_level', level: cfg.thinkingLevel });
   await loadCurrentMessages();
+  await refreshStats(); await rememberSessionModel();
   applyCfgToUi(); // setup hint under composer shows when no API configured
   refreshSessions(); refreshTree(); refreshStats();
   const cmds = await window.fingo.command({ type: 'get_commands' });

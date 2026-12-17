@@ -7,7 +7,8 @@ const os = require('os');
 const path = require('path');
 const { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete } = require('../src/sessions');
 const { createCfProxy, isTransientError } = require('../src/cf-proxy');
-const { normalizeProfiles } = require('../src/profiles');
+const { normalizeProfiles, parseModelCatalog, inferProviderName, mergeCatalogs, supplementCatalog, CF_PRESET_MODELS } = require('../src/profiles');
+const { normalizeSessionModels, withSessionModel, withoutSessionModel, resolveSessionModel } = require('../src/session-models');
 
 async function main() {
   // --- session validation (mirrors Pi: first parseable entry = header) ---
@@ -53,7 +54,11 @@ async function main() {
   // --- API profiles: legacy migration, multi-profile, model patch ---
   const legacy = normalizeProfiles({ baseUrl: 'https://api.example.com/v1', apiKey: 'k1', model: 'm1' });
   assert.strictEqual(legacy.profiles.length, 1, 'legacy becomes one profile');
-  assert.strictEqual(legacy.profiles[0].name, '默认接口');
+  assert.strictEqual(legacy.profiles[0].name, '自定义接口', 'no 默认接口 naming');
+  assert.strictEqual(inferProviderName('https://api.cloudflare.com/client/v4/accounts/x/ai/v1'), 'Cloudflare');
+  assert.strictEqual(inferProviderName('https://dashscope.aliyuncs.com/compatible-mode/v1'), 'Qwen · 阿里百炼');
+  const renamed = normalizeProfiles({ profiles: [{ id: 'cf', name: '默认接口', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/x/ai/v1', apiKey: 'k', model: '@cf/openai/gpt-oss-120b' }], activeProfileId: 'cf' });
+  assert.strictEqual(renamed.profiles[0].name, 'Cloudflare', 'existing 默认接口 renamed by provider');
   assert.strictEqual(legacy.baseUrl, 'https://api.example.com/v1');
   assert.strictEqual(legacy.activeProfileId, legacy.profiles[0].id);
   const multi = normalizeProfiles({ profiles: [
@@ -67,11 +72,45 @@ async function main() {
   assert.strictEqual(patched.profiles[0].model, 'ma', 'other profile untouched');
   const gone = normalizeProfiles({ profiles: [{ id: 'x', name: '', baseUrl: '', apiKey: '', model: '' }], activeProfileId: 'deleted-id' });
   assert.strictEqual(gone.activeProfileId, 'x', 'missing active falls back to first');
-  assert.strictEqual(gone.profiles[0].name, '接口 1', 'blank name gets fallback');
+  assert.strictEqual(gone.profiles[0].name, '自定义接口', 'blank name gets fallback');
   const empty = normalizeProfiles({});
   assert.strictEqual(empty.profiles.length, 1, 'fresh config gets one empty profile');
   assert.strictEqual(empty.model, '', 'no vendor default model');
+  assert.deepStrictEqual(legacy.profiles[0].models, [{ id: 'm1', name: 'm1' }], 'single model migrates to catalog');
+  const catalog = normalizeProfiles({ profiles: [{ id: 'q', name: '千问', baseUrl: 'https://q/v1', apiKey: 'k', model: 'deepseek-v4-pro', models: [
+    { id: 'deepseek-v3.2', name: 'DeepSeek V3.2' }, { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' }, { id: 'deepseek-v4-pro', name: 'dup' }, { id: ' ', name: 'blank' },
+  ] }], activeProfileId: 'q' });
+  assert.strictEqual(catalog.profiles[0].models.length, 2, 'catalog deduped');
+  assert.strictEqual(catalog.model, 'deepseek-v4-pro', 'selected model kept');
+  const fetched = parseModelCatalog({ data: [{ id: 'qwen-max' }, { id: 'qwen-plus', name: 'Qwen Plus' }] });
+  assert.deepStrictEqual(fetched, [{ id: 'qwen-max', name: 'qwen-max' }, { id: 'qwen-plus', name: 'Qwen Plus' }], '/models parse');
+  const cfFetched = supplementCatalog('https://api.cloudflare.com/client/v4/accounts/x/ai/v1', [{ id: '@cf/openai/gpt-oss-120b', name: 'GPT OSS' }]);
+  assert.strictEqual(cfFetched.length, CF_PRESET_MODELS.length, 'CF fetch supplemented with presets');
+  assert.strictEqual(cfFetched[0].name, 'GPT OSS', 'fetched entry keeps its name');
+  assert.ok(cfFetched.some(m => m.id === '@cf/qwen/qwen2.5-coder-32b-instruct'), 'CF preset coder present');
+  assert.strictEqual(supplementCatalog('https://api.deepseek.com/v1', fetched).length, 2, 'non-CF fetch untouched');
+  assert.deepStrictEqual(mergeCatalogs([{ id: 'a', name: 'A' }], [{ id: 'a', name: 'dup' }, { id: 'b', name: 'b' }]),
+    [{ id: 'a', name: 'A' }, { id: 'b', name: 'b' }], 'fetch union keeps saved models');
   console.log('profiles OK');
+
+  // --- per-session model: independent picks, fallback, cleanup ---
+  const profs = [{ id: 'a' }, { id: 'b' }];
+  let sm = {};
+  sm = withSessionModel(sm, '/s/one.jsonl', { profileId: 'a', model: 'ma', thinkingLevel: 'low' });
+  sm = withSessionModel(sm, '/s/two.jsonl', { profileId: 'b', model: 'mb', thinkingLevel: 'high' });
+  assert.strictEqual(sm['/s/one.jsonl'].model, 'ma', 'session one keeps its model');
+  assert.strictEqual(sm['/s/two.jsonl'].model, 'mb', 'session two independent');
+  sm = withSessionModel(sm, '/s/one.jsonl', { profileId: 'b', model: 'mb2', thinkingLevel: 'off' });
+  assert.strictEqual(sm['/s/two.jsonl'].model, 'mb', 'changing one session leaves the other');
+  assert.strictEqual(sm['/s/two.jsonl'].thinkingLevel, 'high', 'thinking independent too');
+  assert.strictEqual(sm['/s/one.jsonl'].thinkingLevel, 'low', 'legacy off migrates to low');
+  assert.deepStrictEqual(Object.keys(sm), ['/s/two.jsonl', '/s/one.jsonl'], 'touched session moves to most-recent');
+  assert.strictEqual(resolveSessionModel(sm, '/s/new.jsonl', { profileId: 'b', model: 'mb2', thinkingLevel: 'off' }).model, 'mb2', 'new session defaults to last used');
+  const cleaned = normalizeSessionModels({ '/s/x.jsonl': { profileId: 'gone', model: 'm' }, '/s/y.jsonl': { profileId: 'a', model: 'ma', thinkingLevel: 'bogus' }, '/s/z.jsonl': null }, profs);
+  assert.deepStrictEqual(Object.keys(cleaned), ['/s/y.jsonl'], 'deleted profile / junk entries dropped');
+  assert.strictEqual(cleaned['/s/y.jsonl'].thinkingLevel, 'medium', 'bad thinking level falls back');
+  assert.deepStrictEqual(withoutSessionModel(sm, '/s/one.jsonl'), { '/s/two.jsonl': sm['/s/two.jsonl'] }, 'delete removes only that session');
+  console.log('session-models OK');
 
   // --- proxy transient classification ---
   assert.strictEqual(isTransientError(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })), true);

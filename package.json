@@ -29,10 +29,10 @@
   "main": "src/main.js",
   "name": "fingo-code",
   "scripts": {
-    "check": "node --check src/main.js && node --check src/cf-proxy.js && node --check src/sessions.js && node --check src/profiles.js && node --check src/preload.js && node --check src/renderer.js && node test/unit.js && node test/rpc-smoke.js",
+    "check": "node --check src/main.js && node --check src/cf-proxy.js && node --check src/sessions.js && node --check src/profiles.js && node --check src/session-models.js && node --check src/preload.js && node --check src/renderer.js && node test/unit.js && node test/rpc-smoke.js",
     "dist:win": "electron-builder --win zip",
     "start": "electron .",
     "preinstall": "node -e \"const fs=require('fs');for(const f of ['build/icon.ico','build/icon.png','src/icon.png']){if(fs.existsSync(f+'.b64'))fs.writeFileSync(f,Buffer.from(fs.readFileSync(f+'.b64','utf8'),'base64'))}\""
   },
-  "version": "0.3.0"
+  "version": "0.3.2"
 }

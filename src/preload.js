@@ -1,8 +1,18 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('fingo', {
   getCfg: () => ipcRenderer.invoke('cfg:get'),
   saveCfg: (c, restart) => ipcRenderer.invoke('cfg:save', c, restart),
+  fetchModels: (baseUrl, apiKey) => ipcRenderer.invoke('models:fetch', baseUrl, apiKey),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),
+  chooseAttachments: () => ipcRenderer.invoke('attachments:choose'),
+  readAttachments: paths => ipcRenderer.invoke('attachments:read', paths),
+  pathForFile: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
+  openWorkspace: () => ipcRenderer.invoke('workspace:open'),
+  previewFile: p => ipcRenderer.invoke('file:preview', p),
+  openFile: p => ipcRenderer.invoke('file:open', p),
+  showFile: p => ipcRenderer.invoke('file:show', p),
+  saveFileAs: p => ipcRenderer.invoke('file:save-as', p),
+  recentFiles: since => ipcRenderer.invoke('fs:recent', since),
   start: () => ipcRenderer.invoke('pi:start'),
   command: cmd => ipcRenderer.invoke('pi:command', cmd),
   uiResponse: resp => ipcRenderer.invoke('pi:ui-response', resp),

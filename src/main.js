@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { createCfProxy } = require('./cf-proxy');
 const { isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete } = require('./sessions');
-const { normalizeProfiles } = require('./profiles');
+const { normalizeProfiles, parseModelCatalog, supplementCatalog } = require('./profiles');
+const { normalizeSessionModels, withoutSessionModel } = require('./session-models');
 
 let win, pi = null, buf = '', seq = 0;
 const deletedSessions = new Set(); // paths deleted this run: never resume/re-save them
@@ -13,22 +14,23 @@ const pending = new Map();
 const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
 const agentDir = () => path.join(app.getPath('userData'), 'pi-agent');
 const sessionsDir = () => path.join(app.getPath('userData'), 'sessions');
-const DEFAULTS = { baseUrl: '', apiKey: '', model: '', profiles: null, activeProfileId: '', cwd: '', permissionMode: 'ask', theme: null, thinkingLevel: 'medium', lastSession: '', sidebar: true };
-const loadCfg = () => { try { const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; if (c.permissionMode === 'auto') c.permissionMode = 'full'; if (!['ask', 'workspace', 'full'].includes(c.permissionMode)) c.permissionMode = 'ask'; return normalizeProfiles(c); } catch { return normalizeProfiles({ ...DEFAULTS }); } };
+const DEFAULTS = { baseUrl: '', apiKey: '', model: '', profiles: null, activeProfileId: '', sessionModels: {}, cwd: '', permissionMode: 'workspace', theme: null, thinkingLevel: 'medium', lastSession: '', sidebar: true };
+const loadCfg = () => { try { const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; if (c.permissionMode === 'auto') c.permissionMode = 'full'; if (c.permissionMode === 'ask') c.permissionMode = 'workspace'; if (!['readonly', 'workspace', 'full'].includes(c.permissionMode)) c.permissionMode = 'workspace'; if (c.thinkingLevel === 'off') c.thinkingLevel = 'low'; if (!['low', 'medium', 'high'].includes(c.thinkingLevel)) c.thinkingLevel = 'medium'; const n = normalizeProfiles(c); n.sessionModels = normalizeSessionModels(n.sessionModels, n.profiles); return n; } catch { return normalizeProfiles({ ...DEFAULTS }); } };
 const saveCfg = c => { fs.mkdirSync(path.dirname(cfgPath()), { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); };
 
 // Permission gate extension: in "ask" mode, bash/write/edit wait for a UI confirm
 // (Pi forwards it as extension_ui_request; we answer extension_ui_response).
 const PERMISSION_EXT = [
-  '// Permission modes (Codex-style): ask = approve every write/edit/bash;',
+  '// Permission modes: readonly = read/analyze only, write/edit/bash blocked;',
   '// workspace = edits inside the project folder run freely, edits outside it',
   '// and bash commands ask first; full = never ask.',
   'import path from "node:path";',
   'export default function (pi) {',
   '  pi.on("tool_call", async (event, ctx) => {',
-  '    const mode = process.env.FINGO_PERMISSION || "ask";',
+  '    const mode = process.env.FINGO_PERMISSION || "workspace";',
   '    if (mode === "full") return;',
   '    if (!["bash", "write", "edit"].includes(event.toolName)) return;',
+  '    if (mode === "readonly") return { block: true, reason: "当前是「仅查看」权限，只能读取文件与分析，不能修改代码或运行命令" };',
   '    const input = event.input || {};',
   '    let outside = false;',
   '    if (mode === "workspace" && event.toolName !== "bash") {',
@@ -70,8 +72,12 @@ function writePiConfig(c, proxyPort) {
   fs.writeFileSync(path.join(agentDir(), 'settings.json'), JSON.stringify(settings, null, 2));
   fs.writeFileSync(path.join(agentDir(), 'extensions', 'fingo-permission.js'), PERMISSION_EXT);
   if (c.baseUrl && c.model) {
-    const ids = [c.model];
-    const provider = { baseUrl: c.baseUrl, api: 'openai-completions', apiKey: c.apiKey || 'none', models: ids.map(id => ({ id })) };
+    const active = (c.profiles || []).find(p => p.id === c.activeProfileId);
+    const ids = [...new Set([...(active && Array.isArray(active.models) ? active.models.map(m => m.id) : []), c.model].filter(Boolean))];
+    // reasoning:true is required or Pi defaults it to false and clamps every
+    // thinking level to "off" (getSupportedThinkingLevels), so the UI picker
+    // appeared stuck. Map all UI levels explicitly.
+    const provider = { baseUrl: c.baseUrl, api: 'openai-completions', apiKey: c.apiKey || 'none', models: ids.map(id => ({ id, reasoning: true, input: ['text', 'image'], thinkingLevelMap: { off: 'none', low: 'low', medium: 'medium', high: 'high' } })) };
     // Cloudflare Workers AI (api.cloudflare.com): Pi's URL auto-detection already
     // drops `store` and keeps system role, but it does NOT set
     // requiresNonNullAssistantContent — without it, tool-call-only assistant
@@ -355,7 +361,31 @@ app.whenReady().then(() => {
       if (view === 'plugins') { await win.webContents.executeJavaScript("document.getElementById('openPlugins').click()"); await new Promise(r => setTimeout(r, 1200)); }
       else if (view === 'theme') { await win.webContents.executeJavaScript("document.getElementById('railTheme').click()"); await new Promise(r => setTimeout(r, 800)); }
       else if (view === 'files') { await win.webContents.executeJavaScript("document.getElementById('toggleFiles').click()"); await new Promise(r => setTimeout(r, 800)); }
-      else if (view === 'settings' || view === 'settings-perm') { await win.webContents.executeJavaScript("document.getElementById('openSettings').click()"); await new Promise(r => setTimeout(r, 800)); if (view === 'settings-perm') { await win.webContents.executeJavaScript("document.getElementById('permBtn').click()"); await new Promise(r => setTimeout(r, 400)); } }
+      else if (view === 'settings' || view === 'settings-perm' || view === 'settings-form') { await win.webContents.executeJavaScript("document.getElementById('openSettings').click()"); await new Promise(r => setTimeout(r, 800)); if (view === 'settings-perm') { await win.webContents.executeJavaScript("document.querySelector('[data-pane=perm]').click()"); await new Promise(r => setTimeout(r, 300)); await win.webContents.executeJavaScript("document.getElementById('permBtn').click()"); await new Promise(r => setTimeout(r, 400)); } if (view === 'settings-form') { await win.webContents.executeJavaScript("document.querySelector('#profileList .profile .edit').click();document.querySelector('.set-main').scrollTop=9999"); await new Promise(r => setTimeout(r, 500)); } }
+      else if (view === 'sessions-models') {
+        // Click the second session: its own model must take over the picker
+        // while the first session keeps its different model label.
+        await win.webContents.executeJavaScript("document.querySelectorAll('#sessions .sess')[1].click()");
+        await new Promise(r => setTimeout(r, 2500));
+        await win.webContents.executeJavaScript("[...document.querySelectorAll('#sessions .sess')].find(e=>e.textContent.includes('会话 A')).click()");
+        await new Promise(r => setTimeout(r, 2500));
+      }
+      else if (view === 'attachments' || view === 'perm-menu' || view === 'output-files') {
+        await win.webContents.executeJavaScript(`(function(){
+          document.getElementById('col').innerHTML='';
+          addUser('看一下这张截图，帮我改这个页面');
+          addAssistant('好，我看完了。改好的文件在这里，直接预览就行：');
+          addOutputCard({name:'login.html', path:(cfg.cwd||'')+'/login.html', size:4820, mtime:Date.now()});
+          addOutputCard({name:'notes.md', path:(cfg.cwd||'')+'/notes.md', size:1260, mtime:Date.now()});
+          addAttachment({name:'screenshot.png', size:184320, mime:'image/png', kind:'image', data:'', dataUrl:'data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" rx="14" fill="#cda45e"/><circle cx="36" cy="30" r="13" fill="#221806"/><rect x="14" y="50" width="44" height="8" rx="4" fill="#221806"/></svg>')});
+          addAttachment({name:'需求说明.md', size:2048, mime:'text/markdown', kind:'text', text:'# 需求'});
+          addAttachment({name:'data.zip', size:5242880, mime:'application/zip', kind:'file', path:'C:/Users/123/data.zip'});
+          document.getElementById('log').scrollTop = document.getElementById('log').scrollHeight;
+        })()`);
+        if (view === 'perm-menu') await win.webContents.executeJavaScript("document.getElementById('permPill').click()");
+        if (view === 'output-files') await win.webContents.executeJavaScript("document.querySelector('.output-card .output-actions button').click()");
+        await new Promise(r => setTimeout(r, 900));
+      }
       else if (view === 'chat-demo' || view === 'picker' || view === 'chat-bottom') {
         await win.webContents.executeJavaScript(`(function(){
           document.getElementById('col').innerHTML='';
@@ -382,8 +412,107 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 
+ipcMain.handle('models:fetch', async (_e, baseUrl, apiKey) => {
+  const base = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(base)) return { ok: false, error: 'Base URL 不对，先填 https://…/v1 这样的地址' };
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    let res;
+    try {
+      res = await fetch(base + '/models', { headers: apiKey ? { Authorization: 'Bearer ' + String(apiKey).trim() } : {}, signal: ctrl.signal });
+    } finally { clearTimeout(timer); }
+    if (!res.ok) return { ok: false, error: '获取失败（HTTP ' + res.status + '），检查 Base URL 和 API Key，或手动添加模型' };
+    const models = supplementCatalog(base, parseModelCatalog(await res.json()));
+    if (!models.length) return { ok: false, error: '接口没返回模型列表，可以手动添加' };
+    return { ok: true, models };
+  } catch (e) {
+    return { ok: false, error: '获取失败：' + (e && e.name === 'AbortError' ? '请求超时' : String(e && e.message || e)) + '，可以手动添加模型' };
+  }
+});
+/* ---------- attachments + output files ---------- */
+const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', pdf: 'application/pdf', html: 'text/html', htm: 'text/html', txt: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv' };
+const TEXT_EXT = new Set(['txt', 'md', 'markdown', 'json', 'jsonl', 'csv', 'tsv', 'xml', 'html', 'htm', 'css', 'scss', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'java', 'c', 'h', 'cpp', 'hpp', 'cs', 'go', 'rs', 'rb', 'php', 'sh', 'bash', 'zsh', 'ps1', 'bat', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'log', 'sql', 'vue', 'svelte']);
+const extOf = p => path.extname(String(p || '')).slice(1).toLowerCase();
+function readAttachment(p) {
+  const st = fs.statSync(p);
+  if (!st.isFile()) return null;
+  const ext = extOf(p), mime = MIME[ext] || 'application/octet-stream';
+  const base = { name: path.basename(p), path: p, size: st.size, mime, ext };
+  if (mime.startsWith('image/') && ext !== 'svg' && st.size <= 10 * 1024 * 1024) {
+    const data = fs.readFileSync(p).toString('base64');
+    return { ...base, kind: 'image', data, dataUrl: 'data:' + mime + ';base64,' + data };
+  }
+  if ((TEXT_EXT.has(ext) || mime.startsWith('text/')) && st.size <= 512 * 1024) {
+    return { ...base, kind: 'text', text: fs.readFileSync(p, 'utf8') };
+  }
+  return { ...base, kind: 'file' };
+}
+function workspaceRoot() { const c = loadCfg(); return c.cwd && fs.existsSync(c.cwd) ? c.cwd : app.getPath('home'); }
+function resolveWorkspaceFile(p) {
+  const root = workspaceRoot();
+  const target = path.isAbsolute(String(p || '')) ? path.resolve(String(p)) : path.resolve(root, String(p || ''));
+  return target;
+}
+ipcMain.handle('attachments:choose', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], title: '添加附件' });
+  if (r.canceled) return [];
+  return r.filePaths.map(p => { try { return readAttachment(p); } catch { return null; } }).filter(Boolean);
+});
+ipcMain.handle('attachments:read', (_e, paths) => (Array.isArray(paths) ? paths.slice(0, 20) : [])
+  .map(p => { try { return readAttachment(String(p)); } catch { return null; } }).filter(Boolean));
+ipcMain.handle('workspace:open', async () => {
+  const root = workspaceRoot();
+  const err = await shell.openPath(root);
+  return { ok: !err, path: root, error: err || '' };
+});
+ipcMain.handle('file:preview', (_e, p) => {
+  try {
+    const target = resolveWorkspaceFile(p);
+    const st = fs.statSync(target);
+    if (!st.isFile()) return { ok: false, error: '不是文件' };
+    const ext = extOf(target), mime = MIME[ext] || 'application/octet-stream';
+    const meta = { ok: true, name: path.basename(target), path: target, size: st.size, mtime: st.mtimeMs, ext };
+    if (mime.startsWith('image/') && st.size <= 12 * 1024 * 1024) return { ...meta, kind: 'image', dataUrl: 'data:' + mime + ';base64,' + fs.readFileSync(target).toString('base64') };
+    if (ext === 'pdf' && st.size <= 20 * 1024 * 1024) return { ...meta, kind: 'pdf', dataUrl: 'data:application/pdf;base64,' + fs.readFileSync(target).toString('base64') };
+    if ((ext === 'html' || ext === 'htm') && st.size <= 2 * 1024 * 1024) return { ...meta, kind: 'html', text: fs.readFileSync(target, 'utf8') };
+    if ((TEXT_EXT.has(ext) || mime.startsWith('text/')) && st.size <= 1024 * 1024) return { ...meta, kind: 'text', text: fs.readFileSync(target, 'utf8') };
+    return { ...meta, kind: 'file' };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
+ipcMain.handle('file:open', async (_e, p) => {
+  const target = resolveWorkspaceFile(p);
+  if (['exe', 'bat', 'cmd', 'ps1', 'sh', 'msi', 'com', 'scr'].includes(extOf(target))) { shell.showItemInFolder(target); return { ok: true, shown: true }; }
+  const err = await shell.openPath(target);
+  return { ok: !err, error: err || '' };
+});
+ipcMain.handle('file:show', (_e, p) => { shell.showItemInFolder(resolveWorkspaceFile(p)); return { ok: true }; });
+ipcMain.handle('file:save-as', async (_e, p) => {
+  const target = resolveWorkspaceFile(p);
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.basename(target), title: '另存为' });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  try { fs.copyFileSync(target, r.filePath); return { ok: true, path: r.filePath }; }
+  catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
+ipcMain.handle('fs:recent', (_e, since) => {
+  const root = workspaceRoot(), out = [], t0 = Number(since) || 0;
+  const walk = (dir, depth) => {
+    if (depth > 4 || out.length > 200) return;
+    let entries = []; try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (IGNORED.has(e.name) || e.name.startsWith('.')) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p, depth + 1);
+      else if (e.isFile()) {
+        try { const st = fs.statSync(p); if (st.mtimeMs >= t0) out.push({ name: e.name, path: p, size: st.size, mtime: st.mtimeMs }); } catch {}
+      }
+    }
+  };
+  walk(root, 0);
+  return out.sort((a, b) => b.mtime - a.mtime).slice(0, 20);
+});
 ipcMain.handle('cfg:get', () => loadCfg());
-ipcMain.handle('cfg:save', (_e, c, restart) => { saveCfg(normalizeProfiles({ ...loadCfg(), ...c }, c)); return restart ? startPi() : { ok: true }; });
+ipcMain.handle('cfg:save', (_e, c, restart) => { const n = normalizeProfiles({ ...loadCfg(), ...c }, c); n.sessionModels = normalizeSessionModels(n.sessionModels, n.profiles); saveCfg(n); return restart ? startPi() : { ok: true }; });
 ipcMain.handle('folder:choose', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
   if (r.canceled) return null;
@@ -405,7 +534,7 @@ ipcMain.handle('sessions:delete', async (_e, p) => {
   }
   const plan = planSessionDelete({ target: p, lastSession: loadCfg().lastSession, currentSession });
   deletedSessions.add(p);
-  if (plan.clearLast) { const c = loadCfg(); c.lastSession = ''; saveCfg(c); }
+  { const c = loadCfg(); c.sessionModels = withoutSessionModel(c.sessionModels, p); if (plan.clearLast) c.lastSession = ''; saveCfg(c); }
   if (plan.needsNewSession && pi) {
     const r = await sendCommand({ type: 'new_session' });
     if (!r || !r.success) { forgetDeleted(p); return { ok: false, wasCurrent: true, error: '无法切换到新对话，未删除当前会话' }; }
