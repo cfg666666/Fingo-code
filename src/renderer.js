@@ -3,10 +3,10 @@ const $ = id => document.getElementById(id);
 const col = $('col'), logEl = $('log'), input = $('input');
 let cfg = {}, busy = false, curText = '', curEl = null, lastUserMsg = '', currentSession = '';
 const toolCards = new Map();
-const PRESETS = ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b', '@cf/qwen/qwen2.5-coder-32b-instruct', '@cf/qwen/qwen3.8-27b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'];
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const scroll = () => { logEl.scrollTop = logEl.scrollHeight; };
-const shortModel = m => (m || '').replace('@cf/', '');
+const shortModel = m => { const t = String(m || ''); return t.includes('/') ? t.split('/').pop() : t; };
+const activeProfile = () => (cfg.profiles || []).find(p => p.id === cfg.activeProfileId) || (cfg.profiles || [])[0] || null;
 
 /* ---------- mini markdown + highlight (escape first, no raw HTML) ---------- */
 function highlight(code) {
@@ -233,6 +233,90 @@ function renderPicker(el, items, value, title, onPick) {
 }
 document.addEventListener('click', () => document.querySelectorAll('.picker.open').forEach(x => x.classList.remove('open')));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.picker.open').forEach(x => x.classList.remove('open')); });
+
+/* ---------- model selector: grouped by API profile ---------- */
+function prettyModel(m) {
+  const t = shortModel(m).replace(/[-_]+/g, ' ').trim();
+  if (!t) return '未命名模型';
+  const brand = { deepseek: 'DeepSeek', qwen: 'Qwen', glm: 'GLM', gpt: 'GPT', kimi: 'Kimi', minimax: 'MiniMax', fingo: 'Fingo', llama: 'Llama', claude: 'Claude', gemini: 'Gemini' };
+  return t.split(' ').map(w => {
+    const m = w.match(/^([a-z]+)(.*)$/i);
+    if (m && brand[m[1].toLowerCase()]) return brand[m[1].toLowerCase()] + m[2];
+    return /^[a-z]+$/i.test(w) && w.length > 2 ? w[0].toUpperCase() + w.slice(1) : (/^[a-z]{1,2}$/i.test(w) ? w.toUpperCase() : w);
+  }).join(' ').replace(/\b(\d+(?:\.\d+)?)b\b/gi, '$1B').replace(/\bq(\d) k m\b/i, 'Q$1_K_M');
+}
+function profileHost(p) {
+  try { return new URL(p.baseUrl).host; } catch { return String(p.baseUrl || '').replace(/^https?:\/\//, '').split('/')[0]; }
+}
+function renderModelPicker(el) {
+  const profiles = (cfg.profiles || []).filter(p => p.model);
+  const active = profiles.find(p => p.id === cfg.activeProfileId) || profiles[0] || null;
+  el.innerHTML = '';
+  const btn = document.createElement('button');
+  btn.className = 'picker-btn'; btn.title = '切换模型接口'; btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<span class="picker-label"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+  btn.querySelector('.picker-label').textContent = active ? prettyModel(active.model) : '未添加接口';
+  const menu = document.createElement('div');
+  menu.className = 'picker-menu model-menu'; menu.setAttribute('role', 'listbox'); menu.setAttribute('aria-label', '选择模型');
+  menu.innerHTML =
+    '<div class="model-search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>' +
+    '<input placeholder="搜索模型" aria-label="搜索模型"></div><div class="model-list"></div>' +
+    '<div class="model-foot"><button type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>添加或管理接口' +
+    '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button></div>';
+  const search = menu.querySelector('input'), list = menu.querySelector('.model-list');
+  let kbIdx = -1;
+  const visibleRows = () => [...list.querySelectorAll('.model-row')];
+  function paintKb() { visibleRows().forEach((r, i) => r.classList.toggle('kb', i === kbIdx)); visibleRows()[kbIdx]?.scrollIntoView({ block: 'nearest' }); }
+  function draw() {
+    const q = search.value.trim().toLowerCase();
+    list.innerHTML = ''; kbIdx = -1;
+    let shown = 0;
+    for (const p of profiles) {
+      const hay = [p.name, p.model, prettyModel(p.model), profileHost(p)].join(' ').toLowerCase();
+      if (q && !hay.includes(q)) continue;
+      shown++;
+      const g = document.createElement('div'); g.className = 'model-group';
+      g.innerHTML = '<span class="gname"></span><span class="gline"></span>';
+      g.querySelector('.gname').textContent = p.name || '未命名接口';
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'model-row' + (active && p.id === active.id ? ' sel' : '');
+      row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(!!(active && p.id === active.id)));
+      row.innerHTML = '<span class="model-ico"></span><span class="model-meta"><span class="model-name"><span class="mn"></span>' +
+        (active && p.id === active.id ? '<span class="badge">使用中</span>' : '') +
+        '</span><span class="model-desc"></span></span><span class="model-check">' +
+        (active && p.id === active.id ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>' : '') + '</span>';
+      row.querySelector('.model-ico').textContent = (prettyModel(p.model)[0] || 'F').toUpperCase();
+      row.querySelector('.mn').textContent = prettyModel(p.model);
+      row.querySelector('.model-desc').textContent = [p.model, profileHost(p)].filter(Boolean).join(' · ');
+      row.title = (p.name || '') + ' · ' + p.model;
+      row.onclick = e => { e.stopPropagation(); close(); if (!active || p.id !== active.id) switchProfile(p.id); };
+      list.append(g, row);
+    }
+    if (!shown) list.innerHTML = '<div class="model-empty">' + (profiles.length ? '没有匹配的模型' : '还没添加模型接口') + '<br>在设置里添加一组接口后，这里就能切换。</div>';
+  }
+  function close() { el.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }
+  search.addEventListener('click', e => e.stopPropagation());
+  search.addEventListener('input', draw);
+  search.addEventListener('keydown', e => {
+    const rows = visibleRows();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (!rows.length) return;
+      kbIdx = e.key === 'ArrowDown' ? Math.min(rows.length - 1, kbIdx + 1) : Math.max(0, kbIdx - 1); paintKb();
+    } else if (e.key === 'Enter') { e.preventDefault(); (rows[kbIdx] || rows[0])?.click(); }
+    else if (e.key === 'Escape') { close(); btn.focus(); }
+  });
+  menu.querySelector('.model-foot button').onclick = e => { e.stopPropagation(); close(); openSettings(); };
+  menu.addEventListener('click', e => e.stopPropagation());
+  btn.onclick = e => {
+    e.stopPropagation();
+    const willOpen = !el.classList.contains('open');
+    document.querySelectorAll('.picker.open').forEach(x => x.classList.remove('open'));
+    if (willOpen) { search.value = ''; draw(); el.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => search.focus(), 30); }
+    else btn.setAttribute('aria-expanded', 'false');
+  };
+  draw();
+  el.append(btn, menu);
+}
 function applyCfgToUi() {
   const projName = cfg.cwd ? cfg.cwd.split(/[\\/]/).pop() : '';
   $('folderName').textContent = projName || '选择项目';
@@ -244,7 +328,7 @@ function applyCfgToUi() {
   $('stModel').textContent = shortModel(cfg.model);
   $('permLabel').textContent = permMode().label; applyTheme(cfg.theme);
   $('side').classList.toggle('hidden', cfg.sidebar === false);
-  renderPicker($('modelPick'), [...new Set([cfg.model, ...PRESETS])].filter(Boolean).map(m => ({ value: m, label: shortModel(m) })), cfg.model, '模型', v => setModel(v));
+  renderModelPicker($('modelPick'));
   renderPicker($('thinkPick'), THINK_LEVELS, cfg.thinkingLevel || 'medium', '思考强度', async v => {
     cfg.thinkingLevel = v;
     await window.fingo.saveCfg({ thinkingLevel: v }, false);
@@ -342,7 +426,7 @@ async function refreshTree() {
 function showHero() {
   if ($('hero')) return;
   const h = document.createElement('div'); h.id = 'hero';
-  h.innerHTML = '<svg class="mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 50h26a12 12 0 0 0 2-23.8A17 17 0 0 0 15.6 30 10.5 10.5 0 0 0 20 50Z"/><path d="m26 34 6 5-6 5M36 45h7"/></svg><h1>你要干嘛</h1>';
+  h.innerHTML = '<svg class="mark" viewBox="-5 -5 110 110" fill="currentColor" aria-hidden="true"><path d="M53 47C51 26 63 10 86 10C88 33 74 48 53 47Z" transform="rotate(0 50 50)"/><path d="M53 47C51 26 63 10 86 10C88 33 74 48 53 47Z" transform="rotate(120 50 50)"/><path d="M53 47C51 26 63 10 86 10C88 33 74 48 53 47Z" transform="rotate(240 50 50)"/></svg><h1>你要干嘛</h1>';
   const chips = document.createElement('div'); chips.className = 'chips';
   ['看看这个项目是做什么的', '找一下有没有明显的 bug', '帮我写个 README'].forEach(t => {
     const c = document.createElement('button'); c.className = 'chip'; c.textContent = t;
@@ -452,11 +536,24 @@ async function send() {
   if (r && r.success === false) { setBusy(false); addSys('发送失败：' + r.error + '（先在设置里填接口）', 'err'); }
 }
 async function setModel(m) {
-  cfg.model = m; applyCfgToUi();
-  await window.fingo.saveCfg({ model: m }, false);
+  cfg.model = m;
+  const ap = activeProfile(); if (ap) ap.model = m;
+  applyCfgToUi();
+  await window.fingo.saveCfg({ model: m, profiles: cfg.profiles, activeProfileId: cfg.activeProfileId }, false);
   const r = await window.fingo.command({ type: 'set_model', provider: 'fingo-custom', modelId: m });
   if (!r || !r.success) { await window.fingo.start(); await loadCurrentMessages(); }
   addSys('模型已切换：' + shortModel(m));
+}
+async function switchProfile(id) {
+  if (!id || id === cfg.activeProfileId) return;
+  cfg.activeProfileId = id;
+  const ap = activeProfile();
+  if (ap) { cfg.baseUrl = ap.baseUrl; cfg.apiKey = ap.apiKey; cfg.model = ap.model; }
+  applyCfgToUi();
+  await window.fingo.saveCfg({ profiles: cfg.profiles, activeProfileId: id }, true);
+  cfg = await window.fingo.getCfg(); applyCfgToUi();
+  await loadCurrentMessages(); refreshStats();
+  addSys('已切换接口：' + (ap ? ap.name + ' · ' + shortModel(ap.model) : ''));
 }
 async function chooseFolder() {
   const p = await window.fingo.chooseFolder();
@@ -466,12 +563,168 @@ async function chooseFolder() {
     addSys('项目：' + p);
   }
 }
+/* ---------- settings: API profiles + permission dropdown ---------- */
+let draft = null; // { profiles, activeId, editingId, perm } — edits apply on 保存, 取消 discards
+const draftProfile = () => draft.profiles.find(p => p.id === draft.editingId) || draft.profiles[0];
+const PROVIDERS = [
+  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', hint: 'OpenAI 官方接口，填入 API Key 和模型 ID。' },
+  { name: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', hint: 'Anthropic 的 OpenAI 兼容接口，填入 API Key 和模型 ID。' },
+  { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', hint: 'DeepSeek 官方接口，填入 API Key 和模型 ID。' },
+  { name: 'Qwen · 阿里百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', hint: '阿里云百炼 OpenAI 兼容接口，填入 API Key 和模型 ID。' },
+  { name: 'Kimi · Moonshot', baseUrl: 'https://api.moonshot.cn/v1', hint: '月之暗面 Kimi 官方接口，填入 API Key 和模型 ID。' },
+  { name: 'GLM · 智谱', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', hint: '智谱 GLM 官方接口，填入 API Key 和模型 ID。' },
+  { name: 'MiniMax', baseUrl: 'https://api.minimax.chat/v1', hint: 'MiniMax 官方接口，填入 API Key 和模型 ID。' },
+  { name: '魔搭 ModelScope', baseUrl: 'https://api-inference.modelscope.cn/v1', hint: '魔搭 API-Inference，填入访问令牌和模型 ID。' },
+  { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', hint: 'OpenRouter 聚合接口，填入 API Key 和模型 ID。' },
+  { name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', hint: '硅基流动接口，填入 API Key 和模型 ID。' },
+  { name: '本地 · LM Studio / Bionic', baseUrl: 'http://127.0.0.1:1234/v1', hint: '本机模型服务，先在本机软件里开启本地服务器；API Key 可留空。' },
+];
+let formState = null; // { id|null, tab, provider }
+function renderProfileList() {
+  const box = $('profileList'); box.innerHTML = '';
+  for (const p of draft.profiles) {
+    const d = document.createElement('div');
+    d.className = 'profile' + (formState && formState.id === p.id ? ' editing' : '');
+    const ready = !!(p.baseUrl && p.model);
+    const meta = [p.model, profileHost(p)].filter(Boolean).join(' · ') || '尚未填写';
+    d.innerHTML = '<span class="dot' + (ready ? ' on' : '') + '" title="' + (ready ? '已配置' : '未配置完整') + '"></span><div class="info"><div class="pname"><span class="nm"></span>' +
+      (p.id === draft.activeId ? '<span class="badge">使用中</span>' : '') +
+      '</div><div class="pmeta"></div></div>';
+    d.querySelector('.nm').textContent = p.name || '未命名接口';
+    d.querySelector('.pmeta').textContent = meta;
+    if (p.id !== draft.activeId && ready) {
+      const use = document.createElement('button'); use.className = 'use'; use.textContent = '切换使用';
+      use.onclick = e => { e.stopPropagation(); draft.activeId = p.id; renderProfileList(); };
+      d.appendChild(use);
+    }
+    const edit = document.createElement('button'); edit.className = 'edit'; edit.textContent = '编辑';
+    edit.onclick = e => { e.stopPropagation(); openProfileForm(p); };
+    d.appendChild(edit);
+    if (draft.profiles.length > 1) {
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = '删除'; del.title = '删除这组接口（保存设置后生效）';
+      del.onclick = e => {
+        e.stopPropagation();
+        draft.profiles = draft.profiles.filter(x => x.id !== p.id);
+        if (draft.activeId === p.id) draft.activeId = draft.profiles[0].id;
+        if (formState && formState.id === p.id) closeProfileForm();
+        renderProfileList();
+      };
+      d.appendChild(del);
+    }
+    d.onclick = () => openProfileForm(p);
+    box.appendChild(d);
+  }
+}
+function renderProviderMenu() {
+  const cur = PROVIDERS[formState.provider] || PROVIDERS[0];
+  $('provCurName').textContent = cur.name;
+  $('provCurHost').textContent = profileHost(cur);
+  $('provHint').textContent = cur.hint + ' Base URL：' + cur.baseUrl;
+  const menu = $('provMenu'); menu.innerHTML = '';
+  PROVIDERS.forEach((prov, i) => {
+    const b = document.createElement('button');
+    b.className = 'perm-item' + (i === formState.provider ? ' sel' : '');
+    b.setAttribute('role', 'option');
+    b.innerHTML = '<span class="tick">' + (i === formState.provider ? '✓' : '') + '</span><span><b></b><span class="desc"></span></span>';
+    b.querySelector('b').textContent = prov.name;
+    b.querySelector('.desc').textContent = prov.baseUrl;
+    b.onclick = () => { formState.provider = i; $('provWrap').classList.remove('open'); $('provBtn').setAttribute('aria-expanded', 'false'); renderProviderMenu(); };
+    menu.appendChild(b);
+  });
+}
+function setFormTab(tab) {
+  formState.tab = tab;
+  document.querySelectorAll('.form-tabs button').forEach(b => b.classList.toggle('sel', b.dataset.tab === tab));
+  $('formProvider').hidden = tab !== 'provider';
+  $('formCustom').hidden = tab !== 'custom';
+}
+function openProfileForm(p) {
+  const provIdx = p ? PROVIDERS.findIndex(x => x.baseUrl === p.baseUrl) : 2;
+  formState = { id: p ? p.id : null, tab: p && provIdx < 0 ? 'custom' : 'provider', provider: provIdx >= 0 ? provIdx : 2 };
+  $('provKey').value = p ? (p.apiKey || '') : '';
+  $('provModel').value = p ? (p.model || '') : '';
+  $('profName').value = p ? (p.name || '') : '';
+  $('baseUrl').value = p ? (p.baseUrl || '') : '';
+  $('apiKey').value = p ? (p.apiKey || '') : '';
+  $('model').value = p ? (p.model || '') : '';
+  $('profileForm').hidden = false;
+  setFormTab(formState.tab); renderProviderMenu(); renderProfileList();
+  $('profileForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  setTimeout(() => (formState.tab === 'provider' ? $('provKey') : $('profName')).focus(), 60);
+}
+function closeProfileForm() { formState = null; $('profileForm').hidden = true; $('provWrap').classList.remove('open'); if (draft) renderProfileList(); }
+function saveProfileForm() {
+  if (!formState) return true;
+  let data;
+  if (formState.tab === 'provider') {
+    const prov = PROVIDERS[formState.provider];
+    data = { name: prov.name, baseUrl: prov.baseUrl, apiKey: $('provKey').value.trim(), model: $('provModel').value.trim() };
+  } else {
+    data = { name: $('profName').value.trim(), baseUrl: $('baseUrl').value.trim(), apiKey: $('apiKey').value.trim(), model: $('model').value.trim() };
+  }
+  if (!data.baseUrl || !data.model) { addSys('接口还没填完整：Base URL 和模型 ID 必填', 'err'); return false; }
+  if (formState.id) Object.assign(draft.profiles.find(p => p.id === formState.id), data);
+  else {
+    const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...data };
+    draft.profiles.push(p); draft.activeId = p.id;
+  }
+  closeProfileForm(); renderProfileList();
+  return true;
+}
+function renderPermMenu() {
+  const cur = PERM_MODES.find(m => m.id === draft.perm) || PERM_MODES[0];
+  $('permCurLabel').textContent = cur.label;
+  $('permCurDesc').textContent = '— ' + cur.desc;
+  const menu = $('permMenu'); menu.innerHTML = '';
+  for (const m of PERM_MODES) {
+    const b = document.createElement('button');
+    b.className = 'perm-item' + (m.id === draft.perm ? ' sel' : '');
+    b.setAttribute('role', 'option');
+    b.innerHTML = '<span class="tick">' + (m.id === draft.perm ? '✓' : '') + '</span><span><b></b><span class="desc"></span></span>';
+    b.querySelector('b').textContent = m.label;
+    b.querySelector('.desc').textContent = m.desc;
+    b.onclick = () => { draft.perm = m.id; $('permWrap').classList.remove('open'); $('permBtn').setAttribute('aria-expanded', 'false'); renderPermMenu(); };
+    menu.appendChild(b);
+  }
+}
 async function openSettings() {
   cfg = await window.fingo.getCfg();
-  for (const k of ['baseUrl', 'apiKey', 'model']) $(k).value = cfg[k] || '';
-  $('permSel').value = cfg.permissionMode || 'ask';
+  draft = {
+    profiles: JSON.parse(JSON.stringify(cfg.profiles || [])),
+    activeId: cfg.activeProfileId,
+    editingId: cfg.activeProfileId,
+    perm: cfg.permissionMode || 'ask',
+  };
+  if (!draft.profiles.length) draft.profiles = [{ id: 'p' + Date.now().toString(36), name: '默认接口', baseUrl: '', apiKey: '', model: '' }];
+  if (!draft.profiles.some(p => p.id === draft.activeId)) draft.activeId = draft.profiles[0].id;
+  $('permWrap').classList.remove('open');
+  formState = null; $('profileForm').hidden = true;
+  document.querySelectorAll('.set-nav button').forEach(b => b.classList.toggle('sel', b.dataset.pane === 'models'));
+  $('pane-models').hidden = false; $('pane-perm').hidden = true;
+  renderProfileList(); renderPermMenu();
   $('dlg').showModal();
 }
+document.querySelectorAll('.set-nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.set-nav button').forEach(x => x.classList.toggle('sel', x === b));
+  $('pane-models').hidden = b.dataset.pane !== 'models';
+  $('pane-perm').hidden = b.dataset.pane !== 'perm';
+});
+document.querySelectorAll('.form-tabs button').forEach(b => b.onclick = () => setFormTab(b.dataset.tab));
+$('addProfile').onclick = () => openProfileForm(null);
+$('formCancel').onclick = closeProfileForm;
+$('formSave').onclick = saveProfileForm;
+$('provBtn').onclick = e => {
+  e.stopPropagation();
+  const open = $('provWrap').classList.toggle('open');
+  $('provBtn').setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('click', e => { if (!e.target.closest('#provWrap')) { $('provWrap').classList.remove('open'); $('provBtn').setAttribute('aria-expanded', 'false'); } });
+$('permBtn').onclick = e => {
+  e.stopPropagation();
+  const open = $('permWrap').classList.toggle('open');
+  $('permBtn').setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('click', e => { if (!e.target.closest('#permWrap')) { $('permWrap').classList.remove('open'); $('permBtn').setAttribute('aria-expanded', 'false'); } });
 $('send').onclick = () => busy ? window.fingo.command({ type: 'abort' }) : send();
 $('folderBtn').onclick = chooseFolder;
 $('permPill').onclick = async () => {
@@ -508,8 +761,17 @@ $('refreshTree').onclick = refreshTree;
 $('openSettings').onclick = openSettings;
 $('cancelCfg').onclick = () => $('dlg').close();
 $('saveCfg').onclick = async () => {
-  const next = { baseUrl: $('baseUrl').value.trim(), apiKey: $('apiKey').value.trim(), model: $('model').value.trim() || cfg.model, permissionMode: $('permSel').value };
-  const restart = next.baseUrl !== cfg.baseUrl || next.apiKey !== cfg.apiKey || next.permissionMode !== cfg.permissionMode;
+  if (formState && !saveProfileForm()) return;
+  const profiles = draft.profiles.map((p, i) => ({
+    id: p.id,
+    name: String(p.name || '').trim() || ('接口 ' + (i + 1)),
+    baseUrl: String(p.baseUrl || '').trim(),
+    apiKey: String(p.apiKey || '').trim(),
+    model: String(p.model || '').trim(),
+  }));
+  const ap = profiles.find(p => p.id === draft.activeId) || profiles[0];
+  const next = { profiles, activeProfileId: ap.id, baseUrl: ap.baseUrl, apiKey: ap.apiKey, model: ap.model, permissionMode: draft.perm };
+  const restart = next.baseUrl !== cfg.baseUrl || next.apiKey !== cfg.apiKey || next.model !== cfg.model || next.permissionMode !== cfg.permissionMode;
   await window.fingo.saveCfg(next, restart);
   cfg = await window.fingo.getCfg(); applyCfgToUi(); $('dlg').close();
   if (restart) await loadCurrentMessages();

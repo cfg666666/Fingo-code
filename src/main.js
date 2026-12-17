@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { createCfProxy } = require('./cf-proxy');
 const { isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete } = require('./sessions');
+const { normalizeProfiles } = require('./profiles');
 
 let win, pi = null, buf = '', seq = 0;
 const deletedSessions = new Set(); // paths deleted this run: never resume/re-save them
@@ -12,9 +13,8 @@ const pending = new Map();
 const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
 const agentDir = () => path.join(app.getPath('userData'), 'pi-agent');
 const sessionsDir = () => path.join(app.getPath('userData'), 'sessions');
-const DEFAULTS = { baseUrl: '', apiKey: '', model: '@cf/openai/gpt-oss-120b', cwd: '', permissionMode: 'ask', theme: null, thinkingLevel: 'medium', lastSession: '', sidebar: true };
-const PRESET_MODELS = ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b', '@cf/qwen/qwen2.5-coder-32b-instruct', '@cf/qwen/qwen3.8-27b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'];
-const loadCfg = () => { try { const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; if (c.permissionMode === 'auto') c.permissionMode = 'full'; if (!['ask', 'workspace', 'full'].includes(c.permissionMode)) c.permissionMode = 'ask'; return c; } catch { return { ...DEFAULTS }; } };
+const DEFAULTS = { baseUrl: '', apiKey: '', model: '', profiles: null, activeProfileId: '', cwd: '', permissionMode: 'ask', theme: null, thinkingLevel: 'medium', lastSession: '', sidebar: true };
+const loadCfg = () => { try { const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; if (c.permissionMode === 'auto') c.permissionMode = 'full'; if (!['ask', 'workspace', 'full'].includes(c.permissionMode)) c.permissionMode = 'ask'; return normalizeProfiles(c); } catch { return normalizeProfiles({ ...DEFAULTS }); } };
 const saveCfg = c => { fs.mkdirSync(path.dirname(cfgPath()), { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2)); };
 
 // Permission gate extension: in "ask" mode, bash/write/edit wait for a UI confirm
@@ -70,7 +70,7 @@ function writePiConfig(c, proxyPort) {
   fs.writeFileSync(path.join(agentDir(), 'settings.json'), JSON.stringify(settings, null, 2));
   fs.writeFileSync(path.join(agentDir(), 'extensions', 'fingo-permission.js'), PERMISSION_EXT);
   if (c.baseUrl && c.model) {
-    const ids = [...new Set([c.model, ...PRESET_MODELS])];
+    const ids = [c.model];
     const provider = { baseUrl: c.baseUrl, api: 'openai-completions', apiKey: c.apiKey || 'none', models: ids.map(id => ({ id })) };
     // Cloudflare Workers AI (api.cloudflare.com): Pi's URL auto-detection already
     // drops `store` and keeps system role, but it does NOT set
@@ -343,6 +343,7 @@ app.whenReady().then(() => {
     // panel toggles, min/max/close) instead of the OS title bar, DSH-style.
     // thickFrame stays on (default) so Windows resize edges / snap still work.
     frame: false,
+    icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
@@ -354,8 +355,8 @@ app.whenReady().then(() => {
       if (view === 'plugins') { await win.webContents.executeJavaScript("document.getElementById('openPlugins').click()"); await new Promise(r => setTimeout(r, 1200)); }
       else if (view === 'theme') { await win.webContents.executeJavaScript("document.getElementById('railTheme').click()"); await new Promise(r => setTimeout(r, 800)); }
       else if (view === 'files') { await win.webContents.executeJavaScript("document.getElementById('toggleFiles').click()"); await new Promise(r => setTimeout(r, 800)); }
-      else if (view === 'settings') { await win.webContents.executeJavaScript("document.getElementById('openSettings').click()"); await new Promise(r => setTimeout(r, 800)); }
-      else if (view === 'chat-demo' || view === 'picker') {
+      else if (view === 'settings' || view === 'settings-perm') { await win.webContents.executeJavaScript("document.getElementById('openSettings').click()"); await new Promise(r => setTimeout(r, 800)); if (view === 'settings-perm') { await win.webContents.executeJavaScript("document.getElementById('permBtn').click()"); await new Promise(r => setTimeout(r, 400)); } }
+      else if (view === 'chat-demo' || view === 'picker' || view === 'chat-bottom') {
         await win.webContents.executeJavaScript(`(function(){
           document.getElementById('col').innerHTML='';
           addUser('把登录页的按钮改成胶囊形，顺便跑一下测试');
@@ -365,7 +366,7 @@ app.whenReady().then(() => {
           const b = addToolCard('demo2','bash',{command:'npm test'});
           finishToolCard('demo2',{content:[{type:'text',text:'12 passed, 0 failed'}]},false);
           addAssistant('改完了，测试全过。');
-          document.getElementById('log').scrollTop = 0;
+          document.getElementById('log').scrollTop = ${JSON.stringify(view)} === 'chat-bottom' ? document.getElementById('log').scrollHeight : 0;
         })()`);
         if (view === 'picker') await win.webContents.executeJavaScript("document.getElementById('log').scrollTop=document.getElementById('log').scrollHeight;document.querySelector('#modelPick .picker-btn').click()");
         await new Promise(r => setTimeout(r, 600));
@@ -382,7 +383,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => app.quit());
 
 ipcMain.handle('cfg:get', () => loadCfg());
-ipcMain.handle('cfg:save', (_e, c, restart) => { saveCfg({ ...loadCfg(), ...c }); return restart ? startPi() : { ok: true }; });
+ipcMain.handle('cfg:save', (_e, c, restart) => { saveCfg(normalizeProfiles({ ...loadCfg(), ...c }, c)); return restart ? startPi() : { ok: true }; });
 ipcMain.handle('folder:choose', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
   if (r.canceled) return null;

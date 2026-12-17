@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { isValidSessionContent, isValidSessionFile, quarantineSessionFile, isPathInDir, samePath, planSessionDelete } = require('../src/sessions');
 const { createCfProxy, isTransientError } = require('../src/cf-proxy');
+const { normalizeProfiles } = require('../src/profiles');
 
 async function main() {
   // --- session validation (mirrors Pi: first parseable entry = header) ---
@@ -48,6 +49,29 @@ async function main() {
   assert.strictEqual(samePath(A, B), false);
   assert.strictEqual(samePath('', A), false);
   console.log('sessions OK');
+
+  // --- API profiles: legacy migration, multi-profile, model patch ---
+  const legacy = normalizeProfiles({ baseUrl: 'https://api.example.com/v1', apiKey: 'k1', model: 'm1' });
+  assert.strictEqual(legacy.profiles.length, 1, 'legacy becomes one profile');
+  assert.strictEqual(legacy.profiles[0].name, '默认接口');
+  assert.strictEqual(legacy.baseUrl, 'https://api.example.com/v1');
+  assert.strictEqual(legacy.activeProfileId, legacy.profiles[0].id);
+  const multi = normalizeProfiles({ profiles: [
+    { id: 'a', name: '甲', baseUrl: 'https://a/v1', apiKey: 'ka', model: 'ma' },
+    { id: 'b', name: '乙', baseUrl: 'https://b/v1', apiKey: 'kb', model: 'mb' },
+  ], activeProfileId: 'b', baseUrl: 'stale', apiKey: 'stale', model: 'stale' });
+  assert.strictEqual(multi.baseUrl, 'https://b/v1', 'top-level syncs to active profile');
+  assert.strictEqual(multi.model, 'mb');
+  const patched = normalizeProfiles(multi, { model: 'mb2' });
+  assert.strictEqual(patched.profiles[1].model, 'mb2', 'bare model patch edits active profile');
+  assert.strictEqual(patched.profiles[0].model, 'ma', 'other profile untouched');
+  const gone = normalizeProfiles({ profiles: [{ id: 'x', name: '', baseUrl: '', apiKey: '', model: '' }], activeProfileId: 'deleted-id' });
+  assert.strictEqual(gone.activeProfileId, 'x', 'missing active falls back to first');
+  assert.strictEqual(gone.profiles[0].name, '接口 1', 'blank name gets fallback');
+  const empty = normalizeProfiles({});
+  assert.strictEqual(empty.profiles.length, 1, 'fresh config gets one empty profile');
+  assert.strictEqual(empty.model, '', 'no vendor default model');
+  console.log('profiles OK');
 
   // --- proxy transient classification ---
   assert.strictEqual(isTransientError(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })), true);
